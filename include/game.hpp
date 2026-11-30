@@ -6,6 +6,7 @@
 #include "../include/world.hpp"
 #include "../include/player.hpp"
 #include "../include/save_manager.hpp"
+#include "../include/sprite_sheet_manager.hpp"
 
 class Game 
 {
@@ -13,6 +14,7 @@ private:
     World world;
     Designar::DynArray<player> players;
     Island* current_island = nullptr;
+    SpriteSheetManager sprites; 
     
     sf::View camera;
     float zoom = 1.0f;
@@ -77,4 +79,5 @@ public:
     CharacterType get_character() const { return current_character; }
     sf::Vector2f get_player_position() const;
     const PlayerStats& get_stats() const;
+    SpriteSheetManager& get_sprites() { return sprites; }
 };

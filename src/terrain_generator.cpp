@@ -1,7 +1,13 @@
 # include "../include/terrain_generator.hpp"
-
+# include "../include/sprite_sheet.hpp"
 terrain_generator::terrain_generator(int width, int height, unsigned int seed)
 : noise(seed), _height_map(width, height), _vertices_dirty(true), rng(seed) {}
+
+void terrain_generator::set_grass_sheet(SpriteSheet* sheet) 
+{
+    _grass_sheet = sheet;
+    _vertices_dirty = true;  // Forzar reconstrucción con textura
+}
 
 static sf::Color get_random_flower_color() 
 {
@@ -123,7 +129,14 @@ void terrain_generator::rebuild_vertices(float tile_size)
 {
     _vertices.clear();
     _vertices.setPrimitiveType(sf::PrimitiveType::Triangles);
-    _vertices.resize(_height_map.width * _height_map.height * 6);
+    
+    _vertices_colored.clear();
+    _vertices_colored.setPrimitiveType(sf::PrimitiveType::Triangles);
+    
+    // Reservar espacio (estimación: 6 vértices por tile)
+    size_t total_tiles = _height_map.width * _height_map.height;
+    _vertices.resize(total_tiles * 6);
+    _vertices_colored.resize(total_tiles * 6);
     
     // Offset para centrar el terreno
     float totalWidth = _height_map.width * tile_size;
@@ -131,27 +144,20 @@ void terrain_generator::rebuild_vertices(float tile_size)
     float offsetX = -totalWidth / 2.0f;
     float offsetY = -totalHeight / 2.0f;
     
-    int index = 0; 
+    size_t tex_index = 0;
+    size_t col_index = 0;
+    
+    // Tamaño de la textura del sheet (para calcular UVs)
+    sf::Vector2u tex_size(1, 1);
+    if (_grass_sheet) {
+        tex_size = _grass_sheet->get_texture().getSize();
+    }
     
     for (int y = 0; y < _height_map.height; ++y) 
     {
         for (int x = 0; x < _height_map.width; ++x) 
         {
             float height = _height_map.at(x, y);
-            sf::Color color = get_color(height);
-
-            // Pintar zonas de teletransporte
-            if (height > 0.35f) 
-            {
-                if (x < 15) // Borde izquierdo
-                {
-                    color = sf::Color(160, 32, 240); // Púrpura mágico
-                }
-                else if (x > _height_map.width - 15) // Borde derecho
-                {
-                    color = sf::Color(255, 20, 147); // Rosa intenso
-                }
-            }
             
             // Coordenadas del tile
             float left   = x * tile_size + offsetX;
@@ -159,20 +165,81 @@ void terrain_generator::rebuild_vertices(float tile_size)
             float right  = left + tile_size;
             float bottom = top + tile_size;
             
-            // Generar los 2 triángulos
-            // Triángulo 1 (sup-izq, sup-der, inf-izq)
-            _vertices[index + 0] = sf::Vertex{sf::Vector2f(left,  top),    color};
-            _vertices[index + 1] = sf::Vertex{sf::Vector2f(right, top),    color};
-            _vertices[index + 2] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+            // ============ ZONAS DE TELETRANSPORTE (color) ============
+            if (height > 0.35f) 
+            {
+                if (x < 15) 
+                {
+                    sf::Color color(160, 32, 240);  // Púrpura
+                    _vertices_colored[col_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    color};
+                    _vertices_colored[col_index + 1] = sf::Vertex{sf::Vector2f(right, top),    color};
+                    _vertices_colored[col_index + 2] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                    _vertices_colored[col_index + 3] = sf::Vertex{sf::Vector2f(right, top),    color};
+                    _vertices_colored[col_index + 4] = sf::Vertex{sf::Vector2f(right, bottom), color};
+                    _vertices_colored[col_index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                    col_index += 6;
+                    continue;
+                }
+                else if (x > _height_map.width - 15) 
+                {
+                    sf::Color color(255, 20, 147);  // Rosa
+                    _vertices_colored[col_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    color};
+                    _vertices_colored[col_index + 1] = sf::Vertex{sf::Vector2f(right, top),    color};
+                    _vertices_colored[col_index + 2] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                    _vertices_colored[col_index + 3] = sf::Vertex{sf::Vector2f(right, top),    color};
+                    _vertices_colored[col_index + 4] = sf::Vertex{sf::Vector2f(right, bottom), color};
+                    _vertices_colored[col_index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                    col_index += 6;
+                    continue;
+                }
+            }
             
-            // Triángulo 2 (sup-der, inf-der, inf-izq)
-            _vertices[index + 3] = sf::Vertex{sf::Vector2f(right, top),    color};
-            _vertices[index + 4] = sf::Vertex{sf::Vector2f(right, bottom), color};
-            _vertices[index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+            // ============ CÉSPED TEXTURIZADO ============
+            bool is_light_grass = (height >= 0.42f && height < 0.55f);
+            bool is_dark_grass  = (height >= 0.55f && height < 0.65f);
             
-            index += 6;
+            if (_grass_sheet && (is_light_grass || is_dark_grass)) 
+            {
+                // Variación determinista según (x, y)
+                int variation = ((x * 7 + y * 13) & 0x7FFFFFFF) % 4;
+                
+                std::string frame_name = (is_light_grass ? "grass_light_" : "grass_dark_") + std::to_string(variation);
+                                         
+                sf::IntRect rect = _grass_sheet->get_frame(frame_name);
+                
+                // Calcular UVs
+                float u1 = rect.position.x / (float)tex_size.x;
+                float v1 = rect.position.y / (float)tex_size.y;
+                float u2 = (rect.position.x + rect.size.x) / (float)tex_size.x;
+                float v2 = (rect.position.y + rect.size.y) / (float)tex_size.y;
+                
+                sf::Color white = sf::Color::White;  // Sin tinte
+                _vertices[tex_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    white, sf::Vector2f(u1, v1)};
+                _vertices[tex_index + 1] = sf::Vertex{sf::Vector2f(right, top),    white, sf::Vector2f(u2, v1)};
+                _vertices[tex_index + 2] = sf::Vertex{sf::Vector2f(left,  bottom), white, sf::Vector2f(u1, v2)};
+                _vertices[tex_index + 3] = sf::Vertex{sf::Vector2f(right, top),    white, sf::Vector2f(u2, v1)};
+                _vertices[tex_index + 4] = sf::Vertex{sf::Vector2f(right, bottom), white, sf::Vector2f(u2, v2)};
+                _vertices[tex_index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), white, sf::Vector2f(u1, v2)};
+                tex_index += 6;
+            }
+            // ============ OTROS BIOMAS (color sólido) ============
+            else 
+            {
+                sf::Color color = get_color(height);
+                _vertices_colored[col_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    color};
+                _vertices_colored[col_index + 1] = sf::Vertex{sf::Vector2f(right, top),    color};
+                _vertices_colored[col_index + 2] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                _vertices_colored[col_index + 3] = sf::Vertex{sf::Vector2f(right, top),    color};
+                _vertices_colored[col_index + 4] = sf::Vertex{sf::Vector2f(right, bottom), color};
+                _vertices_colored[col_index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), color};
+                col_index += 6;
+            }
         }
     }
+    
+    // Recortar los sobrantes de la estimación
+    _vertices.resize(tex_index);
+    _vertices_colored.resize(col_index);
     
     _vertices_dirty = false;
 }
@@ -536,17 +603,30 @@ sf::Vector2f terrain_generator::find_edge(float dir_x, float dir_y, float tile_s
 
 void terrain_generator::draw(sf::RenderWindow& window, float tileSize) 
 {
-    // Si el tamaño del tile cambió, reconstruir los vértices
-    if (_vertices_dirty)
+    if (_vertices_dirty) 
     {
         rebuild_vertices(tileSize);
     }
-    window.draw(_vertices);
+    
+    // 1. Biomas con color (sin textura)
+    if (_vertices_colored.getVertexCount() > 0) 
+    {
+        window.draw(_vertices_colored);
+    }
+    
+    // 2. Césped con textura
+    if (_grass_sheet && _vertices.getVertexCount() > 0) 
+    {
+        sf::RenderStates states;
+        states.texture = &_grass_sheet->get_texture();
+        window.draw(_vertices, states);
+    }
 }
 
 void terrain_generator::clear() 
 {
     _vertices.clear();
+    _vertices_colored.clear();
     _vertices_dirty = true;
 }
 

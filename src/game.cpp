@@ -15,6 +15,9 @@ void Game::init(sf::Font& f)
     font = &f;
     info_text = create_info_text(f, "");
     
+    // Cargar todos los sheets de assets/sheets/
+    sprites.load_folder("assets/sheets/");
+    
     minimap_view.setViewport(sf::FloatRect(sf::Vector2f(0.75f, 0.0f), sf::Vector2f(0.25f, 0.25f)));
     minimap_view.setSize(sf::Vector2f(3000.0f, 3000.0f));
     minimap_view.setCenter(sf::Vector2f(0, 0));
@@ -30,16 +33,34 @@ void Game::start_new_game(const std::string& world_name, unsigned int seed, int 
     current_character = character;
     
     world.create_world(seed, layout, connection);
+
+    SpriteSheet* grass = sprites.get("tileset");
+    if (grass) 
+    {
+        for (auto* isla : world.get_all_islands()) 
+        {
+            isla->terrain.set_grass_sheet(grass);
+        }
+    }
+
     current_island = world.get_current_island();
     current_island->explorada = true;
     
     players.clear();
     sf::Vector2f spawn = current_island->terrain.find_spawn_point(50.0f);
-    for (int i = 0; i < player_count; ++i) 
+
+    std::string sheet_name = (character == CharacterType::MANGA) ? "manga" : "kaiser";
+    SpriteSheet* char_sheet = sprites.get(sheet_name);
+    if (!char_sheet) 
     {
-        player p(spawn.x, spawn.y, character);  
-        players.append(p);
+        std::cerr << "[Game] No se encontró sheet del personaje: " << sheet_name << "\n";
     }
+
+for (int i = 0; i < player_count; ++i) 
+{
+    player p(spawn.x, spawn.y, character, char_sheet);
+    players.append(p);
+}
     
     camera.setSize(sf::Vector2f(1280, 720));
     camera.setCenter(players[0].get_position());
@@ -59,6 +80,15 @@ void Game::load_from_save(const GameSaveData& data)
     
     // Reconstruir con los mismos estilos
     world.create_world(data.seed, current_layout, current_connection);
+
+    SpriteSheet* grass = sprites.get("tileset");
+    if (grass) 
+    {
+        for (auto* isla : world.get_all_islands()) 
+        {
+            isla->terrain.set_grass_sheet(grass);
+        }
+    }
     
     // Aplicar deltas a las islas
     for (const auto& isla_save : data.islands) 
@@ -91,7 +121,15 @@ void Game::load_from_save(const GameSaveData& data)
     current_island->explorada = true;
     
     players.clear();
-    player p(data.player_position.x, data.player_position.y, current_character);
+
+    std::string sheet_name = (current_character == CharacterType::MANGA) ? "manga" : "kaiser";
+    SpriteSheet* char_sheet = sprites.get(sheet_name);
+    if (!char_sheet) 
+    {
+        std::cerr << "[Game] No se encontró sheet: " << sheet_name << "\n";
+    }
+
+    player p(data.player_position.x, data.player_position.y, current_character, char_sheet);
     players.append(p);
     
     camera.setSize(sf::Vector2f(1280, 720));
@@ -143,11 +181,6 @@ GameSaveData Game::get_save_data() const
     return data;
 }
 
-sf::Vector2f Game::get_player_position() const 
-{
-    return players[0].get_position();
-}
-
 void Game::update(float dt) 
 {
     if (is_transitioning) 
@@ -196,7 +229,7 @@ void Game::update(float dt)
     camera.setSize(sf::Vector2f(1280.0f * zoom, 720.0f * zoom));
 }
 
-void Game::draw(sf::RenderWindow& window) // ===============================================
+void Game::draw(sf::RenderWindow& window) 
 {
     window.clear(sf::Color(135, 206, 235));
     
@@ -233,7 +266,7 @@ void Game::draw(sf::RenderWindow& window) // ===================================
     if (is_transitioning) window.draw(fade_rect);
 }
 
-void Game::draw_map(sf::RenderWindow& window, bool fullscreen) // =============================
+void Game::draw_map(sf::RenderWindow& window, bool fullscreen)
 {
     // Guardar la vista anterior y usar una apropiada
     sf::View map_view;
@@ -283,7 +316,7 @@ void Game::draw_map(sf::RenderWindow& window, bool fullscreen) // ==============
     window.setView(window.getDefaultView());
 }
 
-void Game::draw_day_night_overlay(sf::RenderWindow& window) //==================================
+void Game::draw_day_night_overlay(sf::RenderWindow& window) 
 {
     bool has_night_vision = (current_character == CharacterType::MANGA);
     window.setView(camera); // Usar la misma vista que el mundo
@@ -707,5 +740,11 @@ void Game::draw_hud(sf::RenderWindow& window)
     draw_interaction_prompt(window);
     draw_clock(window);
 }
+
+sf::Vector2f Game::get_player_position() const 
+{
+    return players[0].get_position();
+}
+
 
 const PlayerStats& Game::get_stats() const { return players[0].get_stats(); }

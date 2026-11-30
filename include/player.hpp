@@ -1,17 +1,13 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <optional>
 #include "height_map.hpp"
 #include "terrain_generator.hpp"
 #include "inventory.hpp"
 #include "character.hpp"
+#include "sprite_sheet.hpp"
 
-enum class PlayerState 
-{
-    NORMAL,
-    CLIMBING,     // Subiendo al árbol
-    AT_TOP,       // Arriba (recolectando)
-    DESCENDING,   // Bajando
-};
+enum class PlayerState { NORMAL, CLIMBING, AT_TOP, DESCENDING };
 
 struct PlayerStats 
 {
@@ -27,7 +23,17 @@ class player
 {
 private:
     sf::Vector2f position;
-    sf::CircleShape shape;
+    
+    std::optional<sf::Sprite> sprite;  
+    SpriteSheet* sprite_sheet = nullptr;
+    float sprite_scale = 0.2f;
+    float foot_offset = 0.95f;      // 95% del alto = pies
+    
+    // Animación
+    std::string current_animation = "idle";
+    int current_frame = 0;
+    float animation_timer = 0.0f;
+    
     float speed;
     float radius;
     bool can_walk;
@@ -38,30 +44,25 @@ private:
     Inventory inventory;
     PlayerState state = PlayerState::NORMAL;
 
-    // Escalada
     float climb_timer = 0.0f;
     Prop* climbing_target = nullptr;
-
-    float CLIMB_TOP_DURATION = 0.8f;
-    CharacterType character;
     float climb_duration_up;
     float climb_duration_down;
+    
+    CharacterType character;
+    
+    bool is_valid_position(float x, float y, const height_map& map, float tile_size, const Designar::DynArray<Prop>& props);                      
+    void set_animation(const std::string& anim);
+    void update_animation(float dt);
+    void apply_frame();
 
-    bool is_valid_position(float x, float y, const height_map& map, float tile_size, const Designar::DynArray<Prop>& props);
-
-                           
 public:
-    player(float x, float y, CharacterType type = CharacterType::MANGA);
-    void update(float dt, float playtime, const height_map& map, float tile_size,Designar::DynArray<Prop>& props);
+    player(float x, float y, CharacterType type, SpriteSheet* sheet = nullptr);
+    void update(float dt, float playtime, const height_map& map, float tile_size, Designar::DynArray<Prop>& props);
 
-    bool eat_first_food();
-    void add_hunger(float amount) { stats.hunger = std::min(stats.max_hunger, stats.hunger + amount); }
-    void add_sanity(float amount) { stats.sanity = std::min(stats.max_sanity, stats.sanity + amount); }
-     
     void set_position(sf::Vector2f new_pos);
     void draw(sf::RenderWindow& window);
-
-    // Getters
+    
     sf::Vector2f get_position() const { return position; }
     float get_radius() const { return radius; }
     bool can_walk_here() const { return can_walk; }
@@ -69,12 +70,13 @@ public:
     Inventory& get_inventory() { return inventory; }
     const Inventory& get_inventory() const { return inventory; }
     bool is_busy() const { return state != PlayerState::NORMAL; }
-
-    CharacterType get_character() const { return character; }
-    UniqueAbility get_unique_ability() const;
-
-    // Acciones
+    
     bool try_climb(Prop* tree);
+    bool eat_first_food();
+    void add_hunger(float amount) { stats.hunger = std::min(stats.max_hunger, stats.hunger + amount); }
+    void add_sanity(float amount) { stats.sanity = std::min(stats.max_sanity, stats.sanity + amount); }
     void damage(float amount) { stats.health = std::max(0.0f, stats.health - amount); }
     void reduce_sanity(float amount) { stats.sanity = std::max(0.0f, stats.sanity - amount); }
+    
+    UniqueAbility get_unique_ability() const;
 };

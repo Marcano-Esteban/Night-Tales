@@ -1,0 +1,13 @@
+[SHEET]
+name=tileset
+image=assets/sprites/terrain/tileset.png
+
+[FRAMES]
+grass_light_0=0,0,64,64
+grass_light_1=64,0,64,64
+grass_light_2=128,0,64,64
+grass_light_3=192,0,64,64
+grass_dark_0=0,64,64,64
+grass_dark_1=64,64,64,64
+grass_dark_2=128,64,64,64
+grass_dark_3=192,64,64,64

@@ -156,14 +156,14 @@ int main()
                     {
                         state = AppState::MAIN_MENU;
                     }
-                    // ✅ Ciclar layouts (3 opciones)
+                    // Ciclar layouts (3 opciones)
                     if (key->code == sf::Keyboard::Key::L) 
                     {
                         int l = (int)selected_layout;
                         l = (l + 1) % 3;
                         selected_layout = (LayoutStyle)l;
                     }
-                    // ✅ Ciclar conexiones (4 opciones)
+                    // Ciclar conexiones (4 opciones)
                     if (key->code == sf::Keyboard::Key::C) 
                     {
                         int c = (int)selected_connection;

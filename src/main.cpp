@@ -6,6 +6,7 @@
 #include "../include/save_manager.hpp"
 #include "../include/utilyties.hpp"
 #include "../include/character.hpp"
+#include "../include/config.hpp"
 
 std::string layout_to_string(LayoutStyle l) 
 {
@@ -42,7 +43,7 @@ enum class AppState
 
 int main() 
 {
-    sf::RenderWindow window(sf::VideoMode(sf::Vector2u(1280, 720)), "Night Tales");
+sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config::WINDOW_HEIGHT)), "Night Tales");
     window.setFramerateLimit(60);
     
     sf::Font& font = load_font();

@@ -1,8 +1,9 @@
-#include "../include/world.hpp"
 #include <cmath>
 #include <functional>
 #include <iostream>
 #include <algorithm> 
+#include "../include/world.hpp"
+#include "../include/config.hpp"
 
 // ¿Está la isla en el arreglo?
 static bool contains(Designar::DynArray<Island*>& arr, Island* isla) 
@@ -33,32 +34,41 @@ Island* World::create_island(IslandType tipo, int w, int h, unsigned int semilla
     return isla;
 }
 
-// ✅ PASO 2: Genera SOLO la estructura (islas y jerarquía), sin aristas
+// Genera SOLO la estructura (islas y jerarquía), sin aristas
 void World::generate_tree_structure(Island* parent, int max_depth) 
 {
     if (parent->profundidad >= max_depth) return;
 
     int min_h = 0, max_h = 0;
-    if (parent->profundidad == 0)      { min_h = 3; max_h = 5; }
-    else if (parent->profundidad == 1) { min_h = 1; max_h = 3; }
-    else if (parent->profundidad == 2) { min_h = 0; max_h = 2; }
+    if (parent->profundidad == 0)      
+    { 
+        min_h = 3; max_h = 5; 
+    }
+    else if (parent->profundidad == 1) 
+    { 
+        min_h = 1; max_h = 3; 
+    }
+    else if (parent->profundidad == 2) 
+    { 
+        min_h = 0; max_h = 2; 
+    }
     else return;
 
     int n = min_h + (rng() % (max_h - min_h + 1));
 
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < n; ++i) 
+    {
         Island* hija = create_island(IslandType::RANDOM, 150, 150, rng());
         parent->add_child(hija);
-        // ❌ YA NO se añaden vecinas aquí (se hace en connect_*)
         generate_tree_structure(hija, max_depth);
     }
 }
 
-// ✅ PASO 1+2: Layout alrededor del padre con jitter
+// Layout alrededor del padre con jitter
 void World::layout_parent_radial() 
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio = 50.0f;
+    central->radio = config::TILE_SIZE;
 
     std::uniform_real_distribution<float> jitter_angle(-0.2f, 0.2f);
     std::uniform_real_distribution<float> jitter_dist(0.85f, 1.15f);
@@ -68,7 +78,8 @@ void World::layout_parent_radial()
         if (n == 0) return;
 
         float paso = 2.0f * 3.14159265f / n;
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < n; ++i) 
+        {
             float angulo = i * paso + jitter_angle(rng);
             float distancia = (300.0f + isla->profundidad * 100.0f) * jitter_dist(rng);
 
@@ -77,27 +88,24 @@ void World::layout_parent_radial()
                 std::cos(angulo) * distancia,
                 std::sin(angulo) * distancia
             );
-            hija->radio = 50.0f;
+            hija->radio = config::TILE_SIZE;
             posicionar(hija);
         }
     };
     posicionar(central);
 }
 
-// TODO: paso 4
 void World::layout_center_radial() 
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio = 50.0f;
+    central->radio =config::TILE_SIZE;
 
     // Radios base por profundidad
     const float radio_base = 400.0f;
     const float radio_crecimiento = 300.0f;
 
-    auto radio_de_profundidad = [&](int depth) {
-        return radio_base + depth * radio_crecimiento;
-    };
-
+    auto radio_de_profundidad = [&](int depth) {return radio_base + depth * radio_crecimiento;};
+        
     // Repartición recursiva del sector angular
     std::function<void(Island*, float, float)> posicionar = [&](Island* isla, float angulo_inicio, float angulo_fin) {
         int n = isla->hijas.size();
@@ -105,7 +113,8 @@ void World::layout_center_radial()
 
         float ancho = (angulo_fin - angulo_inicio) / n;
 
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < n; ++i) 
+        {
             Island* hija = isla->hijas[i];
             float angulo_centro = angulo_inicio + ancho * (i + 0.5f);
             float radio = radio_de_profundidad(hija->profundidad);
@@ -114,7 +123,7 @@ void World::layout_center_radial()
                 std::cos(angulo_centro) * radio,
                 std::sin(angulo_centro) * radio
             );
-            hija->radio = 50.0f;
+            hija->radio = config::TILE_SIZE;
 
             // Las hijas de esta hija heredan un sub-sector
             float margen = ancho * 0.4f;
@@ -126,11 +135,10 @@ void World::layout_center_radial()
     posicionar(central, 0.0f, 2.0f * 3.14159265f);
 }
 
-// TODO: paso 5
 void World::layout_random_scatter() 
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio = 50.0f;
+    central->radio = config::TILE_SIZE;
 
     std::uniform_real_distribution<float> ang_dist(0.0f, 2.0f * 3.14159265f);
     std::uniform_real_distribution<float> dist_dist(200.0f, 1400.0f);
@@ -140,18 +148,21 @@ void World::layout_random_scatter()
     const int MAX_INTENTOS = 80;
 
     // Recorrer todas las islas del árbol y colocar cada una al azar
-    for (auto* isla : all_islands) {
+    for (auto* isla : all_islands) 
+    {
         if (isla == central) continue;
 
         bool colocado = false;
-        for (int intento = 0; intento < MAX_INTENTOS; ++intento) {
+        for (int intento = 0; intento < MAX_INTENTOS; ++intento) 
+        {
             float ang = ang_dist(rng);
             float dist = dist_dist(rng);
             sf::Vector2f pos(std::cos(ang) * dist, std::sin(ang) * dist);
 
             // ¿Se solapa con otra isla?
             bool overlap = false;
-            for (auto* otra : all_islands) {
+            for (auto* otra : all_islands) 
+            {
                 if (otra == isla) continue;
                 if (otra == central) continue; // La central ya está
                 float dx = pos.x - otra->posicion.x;
@@ -164,29 +175,33 @@ void World::layout_random_scatter()
             float dyc = pos.y - central->posicion.y;
             if (std::sqrt(dxc*dxc + dyc*dyc) < MIN_SEPARATION) overlap = true;
 
-            if (!overlap) {
+            if (!overlap) 
+            {
                 isla->posicion = pos;
-                isla->radio = 50.0f;
+                isla->radio = config::TILE_SIZE;
                 colocado = true;
                 break;
             }
         }
 
         // Si no encontró hueco tras 80 intentos, la coloca igual
-        if (!colocado) {
+        if (!colocado) 
+        {
             float ang = ang_dist(rng);
             float dist = dist_dist(rng);
             isla->posicion = sf::Vector2f(std::cos(ang) * dist, std::sin(ang) * dist);
-            isla->radio = 50.0f;
+            isla->radio = config::TILE_SIZE;
         }
     }
 }
 
-// ✅ PASO 2: Añade aristas padre-hijo (lo que antes estaba en generate_tree_structure)
+// Añade aristas padre-hijo (lo que antes estaba en generate_tree_structure)
 void World::connect_tree_only() 
 {
-    for (auto* isla : all_islands) {
-        for (auto* hija : isla->hijas) {
+    for (auto* isla : all_islands) 
+    {
+        for (auto* hija : isla->hijas) 
+        {
             Conexion c1;
             c1.destino = hija;
             c1.tipo = ConnectionType::CHAIN;
@@ -205,20 +220,22 @@ void World::connect_tree_only()
 }
 
 // TODO: paso 4
-void World::add_shortcuts(float max_distance, float probability) {
+void World::add_shortcuts(float max_distance, float probability) 
+{
     // Vacío por ahora
 }
 
-// TODO: paso 4
 void World::add_ring_connections(float probability) 
 {
     std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
 
     // Recorrer cada profundidad
-    for (int depth = 1; depth <= 3; ++depth) {
+    for (int depth = 1; depth <= 3; ++depth) 
+    {
         // 1. Recopilar islas de este anillo
         Designar::DynArray<Island*> group;
-        for (auto* isla : all_islands) {
+        for (auto* isla : all_islands) 
+        {
             if (isla->profundidad == depth) group.append(isla);
         }
         if (group.size() < 2) continue;
@@ -230,7 +247,8 @@ void World::add_ring_connections(float probability)
         });
 
         // 3. Conectar adyacentes (anillo cerrado)
-        for (int i = 0; i < group.size(); ++i) {
+        for (int i = 0; i < group.size(); ++i) 
+        {
             Island* a = group[i];
             Island* b = group[(i + 1) % group.size()];
             if (a == b) continue;
@@ -240,7 +258,8 @@ void World::add_ring_connections(float probability)
 
             // ¿Ya están conectadas? (evitar duplicados del árbol)
             bool already = false;
-            for (const auto& con : a->vecinas) {
+            for (const auto& con : a->vecinas) 
+            {
                 if (con.destino == b) { already = true; break; }
             }
             if (already) continue;
@@ -268,7 +287,6 @@ void World::add_ring_connections(float probability)
     }
 }
 
-// TODO: paso 5
 void World::connect_proximity(float max_distance, float probability) 
 {
     std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
@@ -305,13 +323,16 @@ void World::connect_proximity(float max_distance, float probability)
     cola.append(central);
 
     int head = 0;
-    while (head < cola.size()) {
+    while (head < cola.size()) 
+    {
         Island* actual = cola[head++];
         if (contains(visitadas, actual)) continue;
         visitadas.append(actual);
 
-        for (const auto& con : actual->vecinas) {
-            if (!contains(visitadas, con.destino)) {
+        for (const auto& con : actual->vecinas) 
+        {
+            if (!contains(visitadas, con.destino)) 
+            {
                 cola.append(con.destino);
             }
         }
@@ -320,12 +341,14 @@ void World::connect_proximity(float max_distance, float probability)
     // ============ 3. Reconectar islas huérfanas ============
     // Recorremos todas las islas. Si no están en visitadas, las conectamos
     // a la isla ya-alcanzable más cercana, y añadimos al BFS.
-    for (auto* isla : all_islands) {
+    for (auto* isla : all_islands) 
+    {
         if (contains(visitadas, isla)) continue;
 
         Island* nearest = nullptr;
         float min_d = 1e9f;
-        for (auto* v : visitadas) {
+        for (auto* v : visitadas) 
+        {
             float d = distance_between(v, isla);
             if (d < min_d) { min_d = d; nearest = v; }
         }
@@ -349,7 +372,8 @@ void World::connect_proximity(float max_distance, float probability)
     }
 }
 
-void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle connection) {
+void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle connection) 
+{
     rng.seed(seed);
     next_island_id = 0;
 
@@ -388,15 +412,21 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
     }
 
     // 5. Conectar portales físicos (bucle existente, sin cambios)
-    const float TILE_SIZE = 50.0f;
-    for (auto* isla : all_islands) {
-        for (auto& conexion : isla->vecinas) {
+    const float TILE_SIZE = config::TILE_SIZE;
+    for (auto* isla : all_islands) 
+    {
+        for (auto& conexion : isla->vecinas) 
+        {
             isla->load();
             conexion.destino->load();
 
             sf::Vector2f dir = conexion.destino->posicion - isla->posicion;
             float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-            if (len > 0) { dir.x /= len; dir.y /= len; }
+            if (len > 0) 
+            { 
+                dir.x /= len; 
+                dir.y /= len; 
+            }
 
             sf::Vector2f borde = isla->terrain.find_edge(dir.x, dir.y, TILE_SIZE);
             conexion.position = borde;
@@ -414,12 +444,14 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
     current = central;
 }
 
-void World::travel_to(Island* target_island) {
+void World::travel_to(Island* target_island) 
+{
     if (current) current->unload();
     target_island->load();
     current = target_island;
 }
 
-const Designar::DynArray<Island*>& World::get_all_islands() const {
+const Designar::DynArray<Island*>& World::get_all_islands() const 
+{
     return all_islands;
 }

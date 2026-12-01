@@ -1,5 +1,6 @@
 #include "../include/game.hpp"
 #include "../include/utilyties.hpp"
+#include "../include/config.hpp"
 #include <cmath>
 #include <ctime>
 #include <iostream>
@@ -23,8 +24,40 @@ void Game::init(sf::Font& f)
     minimap_view.setCenter(sf::Vector2f(0, 0));
 }
 
+void Game::attach_sheets_to_world() 
+{
+    PropSheets prop_sheets;
+    prop_sheets.trees_normal = sprites.get("trees_normal");
+    prop_sheets.trees_mango  = sprites.get("trees_mango");
+    prop_sheets.bushes       = sprites.get("bushes");
+    prop_sheets.rocks        = sprites.get("rocks");
+    
+    SpriteSheet* grass = sprites.get("tileset");
+    
+    for (auto* isla : world.get_all_islands()) 
+    {
+        if (grass) isla->terrain.set_grass_sheet(grass);
+        isla->terrain.set_prop_sheets(prop_sheets);
+    }
+}
+
+void Game::setup_player(sf::Vector2f spawn) 
+{
+    players.clear();
+    
+    std::string sheet_name = (current_character == CharacterType::MANGA) ? "manga" : "kaiser";
+    SpriteSheet* char_sheet = sprites.get(sheet_name);
+    if (!char_sheet) 
+    {
+        std::cerr << "[Game] No se encontró sheet del personaje: " << sheet_name << "\n";
+    }
+    
+    player p(spawn.x, spawn.y, current_character, char_sheet);
+    players.append(p);
+}
+
 void Game::start_new_game(const std::string& world_name, unsigned int seed, int player_count,
-                        LayoutStyle layout, ConnectionStyle connection,CharacterType character)
+                        LayoutStyle layout, ConnectionStyle connection, CharacterType character)
 {
     current_world_name = world_name;
     current_seed = seed;
@@ -33,34 +66,16 @@ void Game::start_new_game(const std::string& world_name, unsigned int seed, int 
     current_character = character;
     
     world.create_world(seed, layout, connection);
-
-    SpriteSheet* grass = sprites.get("tileset");
-    if (grass) 
-    {
-        for (auto* isla : world.get_all_islands()) 
-        {
-            isla->terrain.set_grass_sheet(grass);
-        }
-    }
-
+    
+    // Helper: asignar sheets
+    attach_sheets_to_world();
+    
     current_island = world.get_current_island();
     current_island->explorada = true;
     
-    players.clear();
-    sf::Vector2f spawn = current_island->terrain.find_spawn_point(50.0f);
-
-    std::string sheet_name = (character == CharacterType::MANGA) ? "manga" : "kaiser";
-    SpriteSheet* char_sheet = sprites.get(sheet_name);
-    if (!char_sheet) 
-    {
-        std::cerr << "[Game] No se encontró sheet del personaje: " << sheet_name << "\n";
-    }
-
-for (int i = 0; i < player_count; ++i) 
-{
-    player p(spawn.x, spawn.y, character, char_sheet);
-    players.append(p);
-}
+    // Helper: crear jugador
+    sf::Vector2f spawn = current_island->terrain.find_spawn_point(config::TILE_SIZE);
+    setup_player(spawn);
     
     camera.setSize(sf::Vector2f(1280, 720));
     camera.setCenter(players[0].get_position());
@@ -78,17 +93,10 @@ void Game::load_from_save(const GameSaveData& data)
     current_connection = (ConnectionStyle)data.connection_style;
     current_character = (CharacterType)data.character_type;
     
-    // Reconstruir con los mismos estilos
     world.create_world(data.seed, current_layout, current_connection);
-
-    SpriteSheet* grass = sprites.get("tileset");
-    if (grass) 
-    {
-        for (auto* isla : world.get_all_islands()) 
-        {
-            isla->terrain.set_grass_sheet(grass);
-        }
-    }
+    
+    // Helper: asignar sheets
+    attach_sheets_to_world();
     
     // Aplicar deltas a las islas
     for (const auto& isla_save : data.islands) 
@@ -104,7 +112,7 @@ void Game::load_from_save(const GameSaveData& data)
         }
     }
     
-    // Viajar a la isla guardada (NO quedarse en la central)
+    // Viajar a la isla guardada
     Island* target = nullptr;
     for (auto* isla : world.get_all_islands()) 
     {
@@ -114,26 +122,17 @@ void Game::load_from_save(const GameSaveData& data)
             break;
         }
     }
-    if (!target) target = world.get_current_island(); // Fallback
+    if (!target) target = world.get_current_island();
     
     world.travel_to(target);
     current_island = target;
     current_island->explorada = true;
     
-    players.clear();
-
-    std::string sheet_name = (current_character == CharacterType::MANGA) ? "manga" : "kaiser";
-    SpriteSheet* char_sheet = sprites.get(sheet_name);
-    if (!char_sheet) 
-    {
-        std::cerr << "[Game] No se encontró sheet: " << sheet_name << "\n";
-    }
-
-    player p(data.player_position.x, data.player_position.y, current_character, char_sheet);
-    players.append(p);
+    // Helper: crear jugador
+    setup_player(data.player_position);
     
     camera.setSize(sf::Vector2f(1280, 720));
-    camera.setCenter(p.get_position());
+    camera.setCenter(players[0].get_position());
     time_of_day = data.time_of_day;
     playtime = data.playtime_seconds;
     is_transitioning = false;
@@ -221,7 +220,7 @@ void Game::update(float dt)
     
     for (auto& p : players) 
     {
-        p.update(dt, playtime, current_island->terrain.get_height_map(), 50.0f, current_island->props);
+        p.update(dt, playtime, current_island->terrain.get_height_map(), config::TILE_SIZE, current_island->props);
     }
     
     
@@ -234,8 +233,8 @@ void Game::draw(sf::RenderWindow& window)
     window.clear(sf::Color(135, 206, 235));
     
     window.setView(camera);
-    current_island->terrain.draw(window, 50.0f);
-    current_island->draw_props(window, 50.0f);
+    current_island->terrain.draw(window, config::TILE_SIZE);
+    current_island->draw_props(window, config::TILE_SIZE);
     
     for (const auto& conexion : current_island->vecinas) 
     {
@@ -446,9 +445,7 @@ void Game::handle_interact()
     {
         // Los 3 tipos de árbol se escalan
         bool is_tree = (target_prop->type == PropType::TREE || target_prop->type == PropType::MANGO_TREE ||  target_prop->type == PropType::LIANA_TREE);
-                        
-                       
-                    
+                              
         if (is_tree) 
         {
             players[0].try_climb(target_prop);
@@ -634,13 +631,26 @@ void Game::draw_inventory_hud(sf::RenderWindow& window)
         sf::Color item_color;
         switch (slots[i].type) 
         {
-            case ItemType::WOOD_BRANCH: item_color = sf::Color(139, 90, 43); break;
-            case ItemType::STONE:       item_color = sf::Color(150, 150, 150); break;
-            case ItemType::BERRY:       item_color = sf::Color(200, 50, 100); break;
-            case ItemType::MANGO:       item_color = sf::Color(255, 200, 50); break;
-            case ItemType::LIANA:        item_color = sf::Color(120, 180, 80); break;
-            case ItemType::DREAM_FLOWER: item_color = sf::Color(200, 100, 255); break;
-            default:                    item_color = sf::Color::White; break;
+            case ItemType::WOOD_BRANCH: item_color = sf::Color(139, 90, 43); 
+                break;
+            case ItemType::STONE:       
+                item_color = sf::Color(150, 150, 150); 
+                break;
+            case ItemType::BERRY:       
+                item_color = sf::Color(200, 50, 100); 
+                break;
+            case ItemType::MANGO:       
+                item_color = sf::Color(255, 200, 50); 
+                break;
+            case ItemType::LIANA:        
+                item_color = sf::Color(120, 180, 80); 
+                break;
+            case ItemType::DREAM_FLOWER: 
+                item_color = sf::Color(200, 100, 255); 
+                break;
+            default:                    
+                item_color = sf::Color::White; 
+                break;
         }
         
         float sx = start_x + i * (slot_size + spacing);

@@ -3,6 +3,7 @@
 #include <optional>
 #include <cstdint>
 #include <string>
+#include "config.hpp"
 #include "../include/world.hpp"
 #include "../include/player.hpp"
 #include "../include/save_manager.hpp"
@@ -25,7 +26,7 @@ private:
     sf::Vector2f target_spawn;
     
     float time_of_day = 0.25f;
-    float day_duration_seconds = 600.0f;
+    float day_duration_seconds = config::DAY_DURATION_SECONDS;
     float playtime = 0.0f;
     
     unsigned int current_seed = 0;
@@ -61,6 +62,9 @@ public:
                         LayoutStyle layout, ConnectionStyle connection, CharacterType character);
     void load_from_save(const GameSaveData& data);
     GameSaveData get_save_data() const;
+    
+    void attach_sheets_to_world();
+    void setup_player(sf::Vector2f spawn);
     
     void update(float dt);
     void draw_hud(sf::RenderWindow& window);

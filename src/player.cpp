@@ -1,14 +1,15 @@
 #include "../include/player.hpp"
+#include "../include/config.hpp" 
 #include <cmath>
 #include <algorithm>
 #include <iostream>
 
 player::player(float x, float y, CharacterType type, SpriteSheet* sheet) : position(x, y), sprite_sheet(sheet), character(type), 
-    speed(200.0f), radius(10.0f), can_walk(false), inventory(get_character_def(type).inventory_slots) 
+    speed(config::PLAYER_BASE_SPEED), radius(config::PLAYER_BASE_RADIUS), can_walk(false), inventory(get_character_def(type).inventory_slots) 
 {
     const auto& def = get_character_def(type);
     
-    speed = 200.0f * def.speed_mult;
+    speed = config::PLAYER_BASE_SPEED * def.speed_mult;
     climb_duration_up = 1.5f / def.climb_speed_mult;
     climb_duration_down = 1.5f / def.climb_speed_mult;
     

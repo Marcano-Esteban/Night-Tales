@@ -1,0 +1,14 @@
+[SHEET]
+name=trees_mango
+image=assets/sprites/props/trees_mango.png
+
+[FRAMES]
+tree_mango_0=66,20,337,296
+tree_mango_1=477,20,289,294
+tree_mango_2=842,22,344,294
+tree_mango_3=92,346,255,239
+tree_mango_4=497,329,211,258
+tree_mango_5=861,327,281,261
+tree_mango_6=123,636,170,170
+tree_mango_7=493,602,202,205
+tree_mango_8=886,601,207,207

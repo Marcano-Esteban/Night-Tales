@@ -1,7 +1,8 @@
 #include "../include/island.hpp"
+#include "../include/config.hpp"
 
 Island::Island(int id, IslandType tipo, int width, int height, unsigned int semilla, sf::Vector2f pos)
-    : id(id), tipo(tipo), semilla(semilla), profundidad(0), posicion(pos), radio(50.0f),
+    : id(id), tipo(tipo), semilla(semilla), profundidad(0), posicion(pos), radio(config::TILE_SIZE),
       padre(nullptr), terrain(width, height, semilla), generated(false), is_loaded(false),
       explorada(false), modificada(false) {}
 
@@ -13,7 +14,7 @@ void Island::load()
         terrain.generate();
         generated = true;
     }
-    terrain.generate_props(50.0f, this->props);
+    terrain.generate_props(config::TILE_SIZE, this->props);
     for (const auto& delta : prop_deltas) 
     {
         if (delta.prop_index < props.size()) 
@@ -22,7 +23,7 @@ void Island::load()
             props[delta.prop_index].respawn_at_playtime = delta.respawn_at_playtime;
         }
     }
-    terrain.rebuild_vertices(50.0f);
+    terrain.rebuild_vertices(config::TILE_SIZE);
     is_loaded = true;
 }
 

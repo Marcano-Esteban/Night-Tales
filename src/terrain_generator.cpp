@@ -1,5 +1,7 @@
 # include "../include/terrain_generator.hpp"
 # include "../include/sprite_sheet.hpp"
+# include "../include/config.hpp"
+
 terrain_generator::terrain_generator(int width, int height, unsigned int seed)
 : noise(seed), _height_map(width, height), _vertices_dirty(true), rng(seed) {}
 
@@ -9,16 +11,17 @@ void terrain_generator::set_grass_sheet(SpriteSheet* sheet)
     _vertices_dirty = true;  // Forzar reconstrucción con textura
 }
 
-static sf::Color get_random_flower_color() 
+sf::Color terrain_generator::get_random_flower_color() 
 {
     static const sf::Color colors[] = {
         sf::Color::Yellow,
-        sf::Color(255, 105, 180),  // Rosa
+        sf::Color(255, 105, 180),
         sf::Color::White,
-        sf::Color(180, 120, 255),  // Púrpura
-        sf::Color(255, 150, 100),  // Naranja
+        sf::Color(180, 120, 255),
+        sf::Color(255, 150, 100),
     };
-    return colors[rand() % 5];
+    std::uniform_int_distribution<int> dist(0, 4);
+    return colors[dist(rng)];
 }
    
 void terrain_generator::generate(float frequency, float seaLevel) 
@@ -208,10 +211,10 @@ void terrain_generator::rebuild_vertices(float tile_size)
                 sf::IntRect rect = _grass_sheet->get_frame(frame_name);
                 
                 // Calcular UVs
-                float u1 = rect.position.x / (float)tex_size.x;
-                float v1 = rect.position.y / (float)tex_size.y;
-                float u2 = (rect.position.x + rect.size.x) / (float)tex_size.x;
-                float v2 = (rect.position.y + rect.size.y) / (float)tex_size.y;
+                float u1 = (float)rect.position.x;
+                float v1 = (float)rect.position.y;
+                float u2 = (float)(rect.position.x + rect.size.x);
+                float v2 = (float)(rect.position.y + rect.size.y);
                 
                 sf::Color white = sf::Color::White;  // Sin tinte
                 _vertices[tex_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    white, sf::Vector2f(u1, v1)};
@@ -222,8 +225,7 @@ void terrain_generator::rebuild_vertices(float tile_size)
                 _vertices[tex_index + 5] = sf::Vertex{sf::Vector2f(left,  bottom), white, sf::Vector2f(u1, v2)};
                 tex_index += 6;
             }
-            // ============ OTROS BIOMAS (color sólido) ============
-            else 
+            else // ============ OTROS BIOMAS (color sólido) ============
             {
                 sf::Color color = get_color(height);
                 _vertices_colored[col_index + 0] = sf::Vertex{sf::Vector2f(left,  top),    color};
@@ -381,175 +383,166 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
     }
 }
 
-void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size ) 
+void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size)                        
 {
-    // Obtenemos la vista actual para no dibujar lo que está fuera de pantalla (Culling)
-    sf::FloatRect view_bounds = window.getView().getViewport();
+    // Culling bounds
     sf::Vector2f view_center = window.getView().getCenter();
     sf::Vector2f view_size = window.getView().getSize();
-    
     float left = view_center.x - view_size.x / 2.0f;
     float right = view_center.x + view_size.x / 2.0f;
     float top = view_center.y - view_size.y / 2.0f;
     float bottom = view_center.y + view_size.y / 2.0f;
-    float margin = 50.0f; // Margen extra para no verlos aparecer de golpe
+    float margin = 200.0f;
+    
+    // ✅ Recopilar props visibles
+    Designar::DynArray<const Prop*> visible;
+    for (const auto& prop : props) 
+    {
+        if (prop.state == PropState::GONE) continue;
+        if (prop.position.x < left - margin || prop.position.x > right + margin ||
+            prop.position.y < top - margin || prop.position.y > bottom + margin) continue;
+        visible.append(&prop);
+    }
+    
+    // ✅ Ordenar por Y (más al fondo primero, más al frente después)
+    std::sort(visible.begin(), visible.end(),
+        [](const Prop* a, const Prop* b) { 
+            return a->position.y < b->position.y; 
+        });
+    
+    for (const auto* prop : visible) 
+    {
+        // Determinar qué sheet y qué prefijo usar
+        SpriteSheet* sheet = nullptr;
+        std::string prefix;
+        int frame_count = 0;
+        
+        switch (prop->type) 
+        {
+            case PropType::TREE:
+                sheet = _prop_sheets.trees_normal;
+                prefix = "tree_normal_";
+                frame_count = 12;
+                break;
+            case PropType::MANGO_TREE:
+                sheet = _prop_sheets.trees_mango;
+                prefix = "tree_mango_";
+                frame_count = 9;
+                break;
+            case PropType::LIANA_TREE:
+                sheet = _prop_sheets.trees_liana;
+                prefix = "tree_liana_";
+                frame_count = 0;
+                break;
+            case PropType::BERRY_BUSH:
+                sheet = _prop_sheets.bushes;
+                prefix = "bush_";
+                frame_count = 16;
+                break;
+            case PropType::STONE:
+            case PropType::LARGE_ROCK:
+                sheet = _prop_sheets.rocks;
+                prefix = "rock_";
+                frame_count = 12;
+                break;
+            default:
+                break;
+        }
+        
+        // Si no hay sheet o no hay frames → fallback
+        if (!sheet || frame_count == 0) 
+        {
+            draw_prop_fallback(window, *prop, tile_size);
+            continue;
+        }
+        
+        // ✅ Elegir variación determinista según la posición del prop
+        int hash = ((int)(prop->position.x * 7 + prop->position.y * 13) & 0x7FFFFFFF);
+        int variation = hash % frame_count;
+        
+        std::string frame_name = prefix + std::to_string(variation);
+        sf::IntRect rect = sheet->get_frame(frame_name);
+        
+        // Si el frame no existe → fallback
+        if (rect.size.x == 0) 
+        {
+            draw_prop_fallback(window, *prop, tile_size);
+            continue;
+        }
+        
+        // ✅ Crear sprite
+        sf::Sprite sprite(sheet->get_texture());
+        sprite.setTextureRect(rect);
+        
+        // ✅ Origen centro-inferior (el prop se "apoya" en el suelo)
+        sprite.setOrigin(sf::Vector2f(
+            rect.size.x / 2.0f,
+            (float)rect.size.y
+        ));
+        sprite.setPosition(prop->position);
+        
+        // ✅ Escalar para que ocupe un ancho proporcional al tile_size
+        float desired_width_tiles = 1.5f;
+        if (prop->type == PropType::BERRY_BUSH) desired_width_tiles = 0.9f;
+        else if (prop->type == PropType::STONE) desired_width_tiles = 0.5f;
+        else if (prop->type == PropType::LARGE_ROCK) desired_width_tiles = 1.2f;
+        
+        float desired_width_px = tile_size * desired_width_tiles;
+        float scale = desired_width_px / (float)rect.size.x;
+        sprite.setScale(sf::Vector2f(scale, scale));
+        
+        // ✅ Si está DEPLETED: tinte marrón oscuro (sin frutos/hojas)
+        if (prop->state == PropState::DEPLETED) 
+        {
+            sprite.setColor(sf::Color(120, 100, 80));
+        }
+        
+        window.draw(sprite);
+    }
+}
 
+void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop& prop, float tile_size)                                       
+{
     sf::CircleShape canopy;
     sf::RectangleShape trunk;
     sf::CircleShape flower;
-
-    for (const auto& prop : props)
+    
+    if (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE) 
     {
-        if (prop.state == PropState::GONE) continue;
-        if (prop.state == PropState::DEPLETED) 
-        {
-            // Dibujar versión "talada" (tocón) o saltar
-            //continue;
-        }
-        // Culling: Si está fuera de la pantalla, no lo dibujamos (ahorra mucha CPU)
-        if (prop.position.x < left - margin || prop.position.x > right + margin || prop.position.y < top - margin || prop.position.y > bottom + margin)
-        {
-            continue;
-        }
-
-        if (prop.type == PropType::TREE)
-        {
-            trunk.setSize(sf::Vector2f(tile_size * 0.2f, tile_size * 0.7f));
-            trunk.setFillColor(sf::Color(101, 67, 33)); // Marrón
-            trunk.setOrigin(sf::Vector2f(tile_size * 0.1f, tile_size * 0.7f)); // Origen abajo
-            trunk.setPosition(prop.position);
-            window.draw(trunk);
-
-            float canopy_radius = tile_size * 0.4f;
-            canopy.setRadius(canopy_radius);
-            canopy.setOrigin(sf::Vector2f(canopy_radius, canopy_radius));
-            canopy.setFillColor(sf::Color(34, 139, 34)); // Verde bosque
-
-            canopy.setPosition(sf::Vector2f(prop.position.x, prop.position.y - tile_size * 0.6f));
-            window.draw(canopy);
-        }
-        else if (prop.type == PropType::FLOWER)
-        {
-            float flower_radius = tile_size * 0.08f;
-            flower.setRadius(flower_radius);
-            flower.setOrigin(sf::Vector2f(flower_radius, flower_radius));
-            flower.setPosition(prop.position);
-            
-            // Colores aleatorios para las flores (amarillo, rosa, blanco)
-            flower.setFillColor(prop.color);
-            window.draw(flower);
-        }
-        else if (prop.type == PropType::MANGO_TREE) 
-        {
-            // Tronco (siempre)
-            trunk.setSize(sf::Vector2f(tile_size * 0.2f, tile_size * 0.7f));
-            trunk.setFillColor(sf::Color(101, 67, 33));
-            trunk.setOrigin(sf::Vector2f(tile_size * 0.1f, tile_size * 0.7f));
-            trunk.setPosition(prop.position);
-            window.draw(trunk);
-    
-            // Copa (siempre, pero apagada si está agotado)
-            float r = tile_size * 0.4f;
-            canopy.setRadius(r);
-            canopy.setOrigin(sf::Vector2f(r, r));
-            canopy.setFillColor(prop.state == PropState::AVAILABLE 
-                ? sf::Color(34, 139, 34)      // Verde brillante
-                : sf::Color(60, 100, 60));    // Verde apagado
-            canopy.setPosition(sf::Vector2f(prop.position.x, prop.position.y - tile_size * 0.6f));
-            window.draw(canopy);
-    
-            // Mangos SOLO si está disponible
-            if (prop.state == PropState::AVAILABLE) 
-            {
-                for (int i = 0; i < 3; ++i) 
-                {
-                    sf::CircleShape mango(tile_size * 0.08f);
-                    mango.setOrigin(sf::Vector2f(tile_size * 0.08f, tile_size * 0.08f));
-                    mango.setFillColor(sf::Color(255, 180, 60));
-                    mango.setPosition(sf::Vector2f(prop.position.x + (i - 1) * tile_size * 0.15f, prop.position.y - tile_size * 0.7f)); 
-                    window.draw(mango);
-                }
-            }
-        }
-        else if (prop.type == PropType::LIANA_TREE) 
-        {
-            // Tronco
-            trunk.setSize(sf::Vector2f(tile_size * 0.2f, tile_size * 0.7f));
-            trunk.setFillColor(sf::Color(101, 67, 33));
-            trunk.setOrigin(sf::Vector2f(tile_size * 0.1f, tile_size * 0.7f));
-            trunk.setPosition(prop.position);
-            window.draw(trunk);
-    
-            // Copa (siempre, más apagada si está agotado)
-            float r = tile_size * 0.4f;
-            canopy.setRadius(r);
-            canopy.setOrigin(sf::Vector2f(r, r));
-            canopy.setFillColor(prop.state == PropState::AVAILABLE 
-                ? sf::Color(120, 180, 80)     // Verde claro
-                : sf::Color(80, 120, 60));    // Verde oscuro
-            canopy.setPosition(sf::Vector2f(prop.position.x, prop.position.y - tile_size * 0.6f));
-            window.draw(canopy);
-    
-            // Lianas SOLO si está disponible
-            if (prop.state == PropState::AVAILABLE) 
-            {
-                sf::RectangleShape liana(sf::Vector2f(2.0f, tile_size * 0.5f));
-                liana.setFillColor(sf::Color(80, 140, 60));
-                liana.setPosition(sf::Vector2f( prop.position.x - tile_size * 0.2f, prop.position.y - tile_size * 0.4f));
-                window.draw(liana);
+        trunk.setSize(sf::Vector2f(tile_size * 0.2f, tile_size * 0.7f));
+        trunk.setFillColor(sf::Color(101, 67, 33));
+        trunk.setOrigin(sf::Vector2f(tile_size * 0.1f, tile_size * 0.7f));
+        trunk.setPosition(prop.position);
+        window.draw(trunk);
         
-                sf::RectangleShape liana2(sf::Vector2f(2.0f, tile_size * 0.4f));
-                liana2.setFillColor(sf::Color(80, 140, 60));
-                liana2.setPosition(sf::Vector2f (prop.position.x + tile_size * 0.2f, prop.position.y - tile_size * 0.3f));  
-                window.draw(liana2);
-            }
-        }
-        else if (prop.type == PropType::DREAM_FLOWER) 
-        {
-            float r = tile_size * 0.12f;
-            flower.setRadius(r);
-            flower.setOrigin(sf::Vector2f(r, r));
-            flower.setPosition(prop.position);
-            flower.setFillColor(prop.color);
-            flower.setOutlineColor(sf::Color(255, 255, 255));
-            flower.setOutlineThickness(2.0f);
-            window.draw(flower);
-        }
-        else if (prop.type == PropType::LARGE_ROCK) 
-        {
-            float r = tile_size * 0.35f;
-            sf::CircleShape rock(r, 7);
-            rock.setOrigin(sf::Vector2f(r, r));
-            rock.setPosition(prop.position);
-            rock.setFillColor(prop.color);
-            rock.setOutlineColor(sf::Color(60, 60, 70));
-            rock.setOutlineThickness(2.0f);
-            window.draw(rock);
-        }
-        else if (prop.type == PropType::BERRY_BUSH) 
-        {
-            // Arbusto (círculo verde oscuro)
-            float r = tile_size * 0.25f;
-            sf::CircleShape bush(r, 6);
-            bush.setOrigin(sf::Vector2f(r, r));
-            bush.setPosition(prop.position);
-            bush.setFillColor(prop.color);
-            window.draw(bush);
-            
-            // Moras (puntos rojos si está disponible)
-            if (prop.state == PropState::AVAILABLE) {
-                for (int i = 0; i < 3; ++i) {
-                    sf::CircleShape berry(tile_size * 0.05f);
-                    berry.setOrigin(sf::Vector2f(tile_size * 0.05f, tile_size * 0.05f));
-                    berry.setFillColor(sf::Color(200, 50, 100));
-                    berry.setPosition(sf::Vector2f(
-                        prop.position.x + (i - 1) * tile_size * 0.1f,
-                        prop.position.y - tile_size * 0.1f));
-                    window.draw(berry);
-                }
-            }
-        }
+        float r = tile_size * 0.4f;
+        canopy.setRadius(r);
+        canopy.setOrigin(sf::Vector2f(r, r));
+        canopy.setFillColor(prop.state == PropState::AVAILABLE 
+            ? sf::Color(34, 139, 34) 
+            : sf::Color(60, 100, 60));
+        canopy.setPosition(sf::Vector2f(prop.position.x, prop.position.y - tile_size * 0.6f));
+        window.draw(canopy);
     }
+    else if (prop.type == PropType::BERRY_BUSH) 
+    {
+        float r = tile_size * 0.25f;
+        sf::CircleShape bush(r, 6);
+        bush.setOrigin(sf::Vector2f(r, r));
+        bush.setPosition(prop.position);
+        bush.setFillColor(prop.color);
+        window.draw(bush);
+    }
+    else if (prop.type == PropType::DREAM_FLOWER || prop.type == PropType::FLOWER) 
+    {
+        float r = tile_size * 0.1f;
+        flower.setRadius(r);
+        flower.setOrigin(sf::Vector2f(r, r));
+        flower.setPosition(prop.position);
+        flower.setFillColor(prop.color);
+        window.draw(flower);
+    }
+    // ... resto de tipos (STONE, LARGE_ROCK)
 }
 
 sf::Vector2f terrain_generator::find_edge(float dir_x, float dir_y, float tile_size) const

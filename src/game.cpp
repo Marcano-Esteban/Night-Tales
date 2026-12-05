@@ -7,7 +7,7 @@
 
 Game::Game() 
 {
-    fade_rect.setSize(sf::Vector2f(1280, 720));
+    fade_rect.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     fade_rect.setFillColor(sf::Color(0, 0, 0, 0));
 }
 
@@ -16,12 +16,16 @@ void Game::init(sf::Font& f)
     font = &f;
     info_text = create_info_text(f, "");
     
-    // Cargar todos los sheets de assets/sheets/
     sprites.load_folder("assets/sheets/");
     
-    minimap_view.setViewport(sf::FloatRect(sf::Vector2f(0.75f, 0.0f), sf::Vector2f(0.25f, 0.25f)));
-    minimap_view.setSize(sf::Vector2f(3000.0f, 3000.0f));
-    minimap_view.setCenter(sf::Vector2f(0, 0));
+    if (!minimap_texture.resize(sf::Vector2u(config::MINIMAP_WIDTH, config::MINIMAP_HEIGHT))) 
+    {
+        std::cerr << "[Game] Error al crear la textura del minimapa" << std::endl;
+    }
+    minimap_texture.setSmooth(false);
+
+    minimap_sprite.emplace(minimap_texture.getTexture());  // Inicializar optional
+    minimap_sprite->setPosition(sf::Vector2f(config::WINDOW_WIDTH - config::MINIMAP_WIDTH, 0));
 }
 
 void Game::attach_sheets_to_world() 
@@ -52,13 +56,13 @@ void Game::setup_player(sf::Vector2f spawn)
         std::cerr << "[Game] No se encontró sheet del personaje: " << sheet_name << "\n";
     }
     
-    player p(spawn.x, spawn.y, current_character, char_sheet);
-    players.append(p);
+    players.append(player(spawn.x, spawn.y, current_character, char_sheet));
 }
 
 void Game::start_new_game(const std::string& world_name, unsigned int seed, int player_count,
                         LayoutStyle layout, ConnectionStyle connection, CharacterType character)
 {
+    current_island = nullptr;
     current_world_name = world_name;
     current_seed = seed;
     current_layout = layout;
@@ -77,8 +81,8 @@ void Game::start_new_game(const std::string& world_name, unsigned int seed, int 
     sf::Vector2f spawn = current_island->terrain.find_spawn_point(config::TILE_SIZE);
     setup_player(spawn);
     
-    camera.setSize(sf::Vector2f(1280, 720));
-    camera.setCenter(players[0].get_position());
+    camera.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
+    camera.setCenter(get_player_position()); 
     time_of_day = 0.25f;
     playtime = 0.0f;
     is_transitioning = false;
@@ -87,6 +91,7 @@ void Game::start_new_game(const std::string& world_name, unsigned int seed, int 
 
 void Game::load_from_save(const GameSaveData& data) 
 {
+    current_island = nullptr;
     current_world_name = data.world_name;
     current_seed = data.seed;
     current_layout = (LayoutStyle)data.layout_style;
@@ -131,8 +136,8 @@ void Game::load_from_save(const GameSaveData& data)
     // Helper: crear jugador
     setup_player(data.player_position);
     
-    camera.setSize(sf::Vector2f(1280, 720));
-    camera.setCenter(players[0].get_position());
+    camera.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
+    camera.setCenter(get_player_position());
     time_of_day = data.time_of_day;
     playtime = data.playtime_seconds;
     is_transitioning = false;
@@ -144,11 +149,13 @@ GameSaveData Game::get_save_data() const
     GameSaveData data;
     data.world_name = current_world_name;
     data.seed = current_seed;
+    data.layout_style = (int)current_layout;
+    data.connection_style = (int)current_connection;   
     data.current_island_id = world.get_current_id();
     data.time_of_day = time_of_day;
     data.playtime_seconds = playtime;
     data.last_played = std::time(nullptr);
-    data.player_position = players[0].get_position();
+    data.player_position = get_player_position();   
     data.character_type = (int)current_character;
     
     for (auto* isla : world.get_all_islands()) 
@@ -182,6 +189,9 @@ GameSaveData Game::get_save_data() const
 
 void Game::update(float dt) 
 {
+    const player* p = get_primary_player();
+    if (!p) return; 
+    
     if (is_transitioning) 
     {
         transition_timer += dt;
@@ -196,8 +206,9 @@ void Game::update(float dt)
                 fade_rect.setFillColor(sf::Color(0, 0, 0, 255));
                 world.travel_to(target_island);
                 current_island = target_island;
-                players[0].set_position(target_spawn);
-                camera.setCenter(players[0].get_position());
+                if (player* p = get_primary_player()) p->set_position(target_spawn);  
+                camera.setCenter(get_player_position()); 
+
             }
         } 
         else if (transition_timer < 3.0f) 
@@ -224,12 +235,13 @@ void Game::update(float dt)
     }
     
     
-    camera.setCenter(players[0].get_position());
-    camera.setSize(sf::Vector2f(1280.0f * zoom, 720.0f * zoom));
+    camera.setCenter(get_player_position());   
+    camera.setSize(sf::Vector2f(config::WINDOW_WIDTH * zoom, config::WINDOW_HEIGHT * zoom));
 }
 
 void Game::draw(sf::RenderWindow& window) 
 {
+    if (!get_primary_player()) return;
     window.clear(sf::Color(135, 206, 235));
     
     window.setView(camera);
@@ -265,28 +277,70 @@ void Game::draw(sf::RenderWindow& window)
     if (is_transitioning) window.draw(fade_rect);
 }
 
-void Game::draw_map(sf::RenderWindow& window, bool fullscreen)
+void Game::draw_map(sf::RenderWindow& window, bool fullscreen) 
 {
-    // Guardar la vista anterior y usar una apropiada
-    sf::View map_view;
     if (fullscreen) 
     {
+        // Para el mapa grande, seguimos con el view normal
+        sf::View map_view;
         map_view.setViewport(sf::FloatRect(sf::Vector2f(0.1f, 0.1f), sf::Vector2f(0.8f, 0.8f)));
-    } 
+        
+        // Calcular view size dinámico
+        float max_extent = config::MINIMAP_MAX_EXTENT_MIN;
+        for (auto* isla : world.get_all_islands()) 
+        {
+            max_extent = std::max(max_extent, std::abs(isla->posicion.x) + 200.0f);
+            max_extent = std::max(max_extent, std::abs(isla->posicion.y) + 200.0f);
+        }
+        map_view.setSize(sf::Vector2f(max_extent * 2.0f, max_extent * 2.0f));
+        map_view.setCenter(sf::Vector2f(0, 0));
+        window.setView(map_view);
+        
+        // Fondo
+        sf::RectangleShape bg(sf::Vector2f(max_extent * 2.0f, max_extent * 2.0f));
+        bg.setPosition(sf::Vector2f(-max_extent, -max_extent));
+        bg.setFillColor(sf::Color(0, 0, 0, 200));
+        window.draw(bg);
+        
+        draw_map_content(window);
+        window.setView(window.getDefaultView());
+    }
     else 
     {
-        map_view.setViewport(sf::FloatRect(sf::Vector2f(0.75f, 0.0f), sf::Vector2f(0.25f, 0.25f)));
+        // Minimapa con RenderTexture
+        minimap_texture.clear(sf::Color(0, 0, 0, 200));
+        
+        // Vista propia para el minimapa
+        sf::View minimap_view;
+        float max_extent = config::MINIMAP_MAX_EXTENT_MIN;
+        for (auto* isla : world.get_all_islands()) 
+        {
+            max_extent = std::max(max_extent, std::abs(isla->posicion.x) + 200.0f);
+            max_extent = std::max(max_extent, std::abs(isla->posicion.y) + 200.0f);
+        }
+        minimap_view.setSize(sf::Vector2f(max_extent * 2.0f, max_extent * 2.0f));
+        minimap_view.setCenter(sf::Vector2f(0, 0));
+        minimap_texture.setView(minimap_view);
+        
+        draw_map_content(minimap_texture);
+        minimap_texture.display();
+        
+        // Dibujar la textura en pantalla
+        window.setView(window.getDefaultView());
+        window.draw(*minimap_sprite);
+        
+        // Borde
+        sf::RectangleShape border(sf::Vector2f(config::MINIMAP_WIDTH, config::MINIMAP_HEIGHT));
+        border.setPosition(sf::Vector2f(config::WINDOW_WIDTH - config::MINIMAP_WIDTH, 0));
+        border.setFillColor(sf::Color::Transparent);
+        border.setOutlineColor(sf::Color::White);
+        border.setOutlineThickness(2.0f);
+        window.draw(border);
     }
-    map_view.setSize(sf::Vector2f(3000.0f, 3000.0f));
-    map_view.setCenter(sf::Vector2f(0, 0));
-    window.setView(map_view);
-    
-    // Fondo
-    sf::RectangleShape bg(sf::Vector2f(2000, 2000));
-    bg.setPosition(sf::Vector2f(-1000, -1000));
-    bg.setFillColor(sf::Color(0, 0, 0, 180));
-    window.draw(bg);
-    
+}
+
+void Game::draw_map_content(sf::RenderTarget& target) 
+{
     // Conexiones
     for (auto* isla : world.get_all_islands()) 
     {
@@ -296,7 +350,7 @@ void Game::draw_map(sf::RenderWindow& window, bool fullscreen)
                 sf::Vertex{isla->posicion, sf::Color(200, 200, 200, 150)},
                 sf::Vertex{conexion.destino->posicion, sf::Color(200, 200, 200, 150)}
             };
-            window.draw(linea, 2, sf::PrimitiveType::Lines);
+            target.draw(linea, 2, sf::PrimitiveType::Lines);
         }
     }
     
@@ -306,13 +360,20 @@ void Game::draw_map(sf::RenderWindow& window, bool fullscreen)
         sf::CircleShape punto(isla->radio * 0.5f);
         punto.setOrigin(sf::Vector2f(isla->radio * 0.5f, isla->radio * 0.5f));
         punto.setPosition(isla->posicion);
-        if (isla == current_island) punto.setFillColor(sf::Color::Yellow);
-        else if (isla->explorada) punto.setFillColor(sf::Color::White);
-        else punto.setFillColor(sf::Color(100, 100, 100));
-        window.draw(punto);
+        if (isla == current_island)
+        {
+            punto.setFillColor(sf::Color::Yellow);
+        }
+        else if (isla->explorada) 
+        {
+            punto.setFillColor(sf::Color::White);
+        }
+        else 
+        {
+            punto.setFillColor(sf::Color(100, 100, 100));
+        }
+        target.draw(punto);
     }
-    
-    window.setView(window.getDefaultView());
 }
 
 void Game::draw_day_night_overlay(sf::RenderWindow& window) 
@@ -393,22 +454,25 @@ void Game::draw_day_night_overlay(sf::RenderWindow& window)
 
 Prop* Game::find_interactable_prop() 
 {
-    if (players[0].is_busy()) return nullptr;
+    player* p = get_primary_player();
+    if (!p || p->is_busy()) return nullptr;
+
     Prop* best = nullptr;
     float min_dist = 1e9f;
+
     for (auto& prop : current_island->props) 
     {
         if (prop.state == PropState::GONE) continue;
         if (prop_type_to_item(prop.type) == ItemType::NONE) continue;
 
-        // Los 3 tipos de árbol son interactuables en cualquier estado
+        // Los 3 tipos de árbol son interactuables en cualquier estado, siempre tener en cuenta, porque incluso si no hay nada que recoger los arboles se pueden escalar
         bool is_tree = (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);           
         if (!is_tree && prop.state != PropState::AVAILABLE) continue;
 
-        float dx = players[0].get_position().x - prop.position.x;
-        float dy = players[0].get_position().y - prop.position.y;
+        float dx = p->get_position().x - prop.position.x;
+        float dy = p->get_position().y - prop.position.y;
         float dist = std::sqrt(dx*dx + dy*dy);
-        if (dist < players[0].get_radius() + prop.collision_radius && dist < min_dist) 
+        if (dist < p->get_radius() + prop.collision_radius && dist < min_dist) 
         {
             best = &prop;
             min_dist = dist;
@@ -419,13 +483,15 @@ Prop* Game::find_interactable_prop()
 
 bool Game::find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn) 
 {
-    if (players[0].is_busy()) return false;
+    player* p = get_primary_player();
+    if (!p || p->is_busy()) return false;
+
     for (const auto& conexion : current_island->vecinas) 
     {
-        float dx = players[0].get_position().x - conexion.position.x;
-        float dy = players[0].get_position().y - conexion.position.y;
+        float dx = p->get_position().x - conexion.position.x;
+        float dy = p->get_position().y - conexion.position.y;
         float dist = std::sqrt(dx*dx + dy*dy);
-        if (dist < players[0].get_radius() + conexion.radius) 
+        if (dist < p->get_radius() + conexion.radius) 
         {
             *out_target = conexion.destino;
             *out_spawn = conexion.spawn_position;
@@ -437,7 +503,8 @@ bool Game::find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn
 
 void Game::handle_interact() 
 {
-    if (players[0].is_busy() || is_transitioning) return;
+    player* p = get_primary_player();
+    if (!p || p->is_busy() || is_transitioning) return;
 
     // 1. Prioridad: props
     Prop* target_prop = find_interactable_prop();
@@ -448,7 +515,7 @@ void Game::handle_interact()
                               
         if (is_tree) 
         {
-            players[0].try_climb(target_prop);
+            p->try_climb(target_prop);
         } 
         else if (target_prop->type == PropType::STONE || target_prop->type == PropType::LARGE_ROCK ||
                     target_prop->type == PropType::BERRY_BUSH || target_prop->type == PropType::DREAM_FLOWER) 
@@ -458,10 +525,9 @@ void Game::handle_interact()
             ItemType item = prop_type_to_item(target_prop->type);
         
             int amount = cfg.harvest_amount;
-            if (current_character == CharacterType::KAISER && (target_prop->type == PropType::STONE || target_prop->type == PropType::LARGE_ROCK))
-                amount *= 2;
-        
-            int added = players[0].get_inventory().add_item(item, amount);
+            if (current_character == CharacterType::KAISER && (target_prop->type == PropType::STONE || target_prop->type == PropType::LARGE_ROCK)) amount *= 2;
+
+            int added = p->get_inventory().add_item(item, amount);
             if (added > 0) 
             {
                 if (cfg.respawn_days > 0.0f) 
@@ -487,7 +553,7 @@ void Game::handle_interact()
         target_spawn = spawn;
         is_transitioning = true;
         transition_timer = 0.0f;
-        players[0].reduce_sanity(10.0f);
+        p->reduce_sanity(config::PORTAL_SANITY_COST);
     }
 }
 
@@ -496,7 +562,8 @@ void Game::draw_clock(sf::RenderWindow& window)
     window.setView(window.getDefaultView());
     
     const float clock_radius = 80.0f;
-    const sf::Vector2f clock_center(1280.0f - 100.0f, 720.0f - 100.0f);
+    const sf::Vector2f clock_center((float)config::WINDOW_WIDTH - config::HUD_MARGIN,  
+                                    (float)config::WINDOW_HEIGHT - config::HUD_MARGIN);
     
     // Fondo circular
     sf::CircleShape bg(clock_radius);
@@ -517,8 +584,7 @@ void Game::draw_clock(sf::RenderWindow& window)
         mark.setRotation(sf::radians(angle + 3.14159265f / 2.0f));
         mark.setFillColor(sf::Color(200, 200, 200));
         // Mover la marca hacia el borde
-        mark.move(sf::Vector2f(std::cos(angle) * (clock_radius - 12.0f),
-                                std::sin(angle) * (clock_radius - 12.0f)));
+        mark.move(sf::Vector2f(std::cos(angle) * (clock_radius - 12.0f), std::sin(angle) * (clock_radius - 12.0f)));                 
         window.draw(mark);
     }
     
@@ -573,7 +639,9 @@ void Game::draw_clock(sf::RenderWindow& window)
 
 void Game::draw_stats_hud(sf::RenderWindow& window) 
 {
-    const auto& stats = players[0].get_stats();
+    const player* p = get_primary_player(); 
+    if (!p) return;
+    const auto& stats = p->get_stats();
     
     auto draw_bar = [&](float y, float fill, float max, sf::Color bg, sf::Color fg) {
         sf::RectangleShape bg_rect(sf::Vector2f(200, 20));
@@ -605,7 +673,9 @@ void Game::draw_stats_hud(sf::RenderWindow& window)
 
 void Game::draw_inventory_hud(sf::RenderWindow& window) 
 {
-    const auto& inv = players[0].get_inventory();
+    const player* p = get_primary_player();
+    if (!p) return;
+    const auto& inv = p->get_inventory();
     const auto& slots = inv.get_slots();
     
     const float slot_size = 60.0f;
@@ -676,7 +746,8 @@ void Game::draw_inventory_hud(sf::RenderWindow& window)
 
 void Game::draw_interaction_prompt(sf::RenderWindow& window) 
 {
-    if (players[0].is_busy() || is_transitioning) return;
+    const player* p = get_primary_player(); 
+    if (!p || p->is_busy() || is_transitioning) return;
     
     Prop* target_prop = find_interactable_prop();
     Island* target_portal = nullptr;
@@ -729,7 +800,7 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
     prompt.setOutlineColor(sf::Color::Black);
     prompt.setOutlineThickness(3.0f);
     
-    sf::Vector2f player_pos = players[0].get_position();
+    sf::Vector2f player_pos = p->get_position();
     sf::FloatRect bounds = prompt.getLocalBounds();
     prompt.setOrigin(sf::Vector2f(bounds.size.x / 2.0f, bounds.size.y));
     prompt.setPosition(sf::Vector2f(player_pos.x, player_pos.y - 30.0f));
@@ -738,8 +809,9 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
 
 void Game::handle_eat() 
 {
-    if (players[0].is_busy() || is_transitioning) return;
-    players[0].eat_first_food();
+    player* p = get_primary_player(); 
+    if (!p || p->is_busy() || is_transitioning) return;
+    p->eat_first_food();
 }
 
 void Game::draw_hud(sf::RenderWindow& window) 
@@ -753,8 +825,14 @@ void Game::draw_hud(sf::RenderWindow& window)
 
 sf::Vector2f Game::get_player_position() const 
 {
-    return players[0].get_position();
+    const player* p = get_primary_player(); 
+    return p ? p->get_position() : sf::Vector2f(0, 0);
 }
 
 
-const PlayerStats& Game::get_stats() const { return players[0].get_stats(); }
+const PlayerStats& Game::get_stats() const 
+{ 
+    static const PlayerStats empty_stats;
+    const player* p = get_primary_player(); 
+    return p ? p->get_stats() : empty_stats;
+}

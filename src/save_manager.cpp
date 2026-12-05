@@ -16,7 +16,9 @@ SaveManager::SaveManager(const std::string& dir) : saves_dir(dir)
 
 std::string SaveManager::get_path(const std::string& filename) const 
 {
-    return saves_dir + filename + ".save";
+    std::filesystem::path p(saves_dir);
+    p /= (filename + ".save");
+    return p.string();
 }
 
 std::string SaveManager::sanitize_name(const std::string& name) 
@@ -50,12 +52,12 @@ bool SaveManager::world_name_exists(const std::string& world_name) const
 
 bool SaveManager::delete_save(const std::string& filename) 
 {
-    return std::remove(get_path(filename).c_str()) == 0;
+    return std::filesystem::remove(get_path(filename));
 }
 
-std::vector<SaveSlotInfo> SaveManager::list_saves() const 
+Designar::DynArray<SaveSlotInfo> SaveManager::list_saves() const 
 {
-    std::vector<SaveSlotInfo> saves;
+    Designar::DynArray<SaveSlotInfo> saves;
     if (!fs::exists(saves_dir)) return saves;
 
     for (const auto& entry : fs::directory_iterator(saves_dir)) 
@@ -77,7 +79,7 @@ std::vector<SaveSlotInfo> SaveManager::list_saves() const
             if (line.find("game_time=") == 0) info.game_time = std::stof(line.substr(10));
             if (line.find("playtime=") == 0) info.playtime_seconds = std::stof(line.substr(9));
         }
-        saves.push_back(info);
+        saves.append(info);
     }
 
     // Ordenar por last_played (más reciente primero)

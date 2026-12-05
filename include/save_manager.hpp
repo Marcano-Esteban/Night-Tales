@@ -1,7 +1,6 @@
 #pragma once
 #include <array.hpp>
 #include <string>
-#include <vector>
 #include <ctime>
 #include <SFML/System/Vector2.hpp>
 #include "prop.hpp"
@@ -43,7 +42,7 @@ class SaveManager
 public:
     SaveManager(const std::string& dir = "saves/");
 
-    std::vector<SaveSlotInfo> list_saves() const;
+    Designar::DynArray<SaveSlotInfo> list_saves() const;
     bool world_name_exists(const std::string& world_name) const;
     bool delete_save(const std::string& filename);
     std::string get_path(const std::string& filename) const;

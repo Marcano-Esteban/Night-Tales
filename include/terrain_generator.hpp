@@ -9,7 +9,8 @@
 class SpriteSheet;
 
 // Estructura para agrupar todos los sheets de props
-struct PropSheets {
+struct PropSheets 
+{
     SpriteSheet* trees_normal = nullptr;
     SpriteSheet* trees_mango  = nullptr;
     SpriteSheet* trees_liana  = nullptr;  // futuro

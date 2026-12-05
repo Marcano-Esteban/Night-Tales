@@ -18,7 +18,7 @@ struct PlayerStats
     float max_hunger = 100.0f;
     float max_sanity = 100.0f;
 };
-
+ 
 class player 
 {
 private:

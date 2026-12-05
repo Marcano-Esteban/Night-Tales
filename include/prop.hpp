@@ -37,6 +37,8 @@ struct Prop
 
     PropState state = PropState::AVAILABLE;
     float respawn_at_playtime = 0.0f; 
+
+    bool has_lianas = false;
 };
 
 // Configuración por tipo (la "tabla" que permite extensibilidad)

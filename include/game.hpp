@@ -1,13 +1,14 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+
+#include <SFML/Graphics/RenderTexture.hpp>
 #include <optional>
 #include <cstdint>
 #include <string>
 #include "config.hpp"
-#include "../include/world.hpp"
-#include "../include/player.hpp"
-#include "../include/save_manager.hpp"
-#include "../include/sprite_sheet_manager.hpp"
+#include "world.hpp"
+#include "player.hpp"
+#include "save_manager.hpp"
+#include "sprite_sheet_manager.hpp"
 
 class Game 
 {
@@ -53,6 +54,14 @@ private:
 
     CharacterType current_character = CharacterType::MANGA;
     void draw_clock(sf::RenderWindow& window);
+    
+    sf::RenderTexture minimap_texture;
+    std::optional<sf::Sprite> minimap_sprite;
+    void draw_map_content(sf::RenderTarget& target);
+
+    // Helpers de acceso seguro al jugador principal
+    player* get_primary_player() { return players.is_empty() ? nullptr : &players[0]; }
+    const player* get_primary_player() const { return players.is_empty() ? nullptr : &players[0]; }
 
 public:
     Game();

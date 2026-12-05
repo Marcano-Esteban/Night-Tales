@@ -64,11 +64,10 @@ void World::generate_tree_structure(Island* parent, int max_depth)
     }
 }
 
-// Layout alrededor del padre con jitter
-void World::layout_parent_radial() 
+void World::layout_parent_radial() // Layout alrededor del padre con jitter
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio = config::TILE_SIZE;
+    central->radio = config::ISLAND_BASE_RADIUS;
 
     std::uniform_real_distribution<float> jitter_angle(-0.2f, 0.2f);
     std::uniform_real_distribution<float> jitter_dist(0.85f, 1.15f);
@@ -88,7 +87,7 @@ void World::layout_parent_radial()
                 std::cos(angulo) * distancia,
                 std::sin(angulo) * distancia
             );
-            hija->radio = config::TILE_SIZE;
+            hija->radio = config::ISLAND_BASE_RADIUS;
             posicionar(hija);
         }
     };
@@ -98,7 +97,7 @@ void World::layout_parent_radial()
 void World::layout_center_radial() 
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio =config::TILE_SIZE;
+    central->radio =config::ISLAND_BASE_RADIUS;
 
     // Radios base por profundidad
     const float radio_base = 400.0f;
@@ -123,7 +122,7 @@ void World::layout_center_radial()
                 std::cos(angulo_centro) * radio,
                 std::sin(angulo_centro) * radio
             );
-            hija->radio = config::TILE_SIZE;
+            hija->radio = config::ISLAND_BASE_RADIUS;
 
             // Las hijas de esta hija heredan un sub-sector
             float margen = ancho * 0.4f;
@@ -138,13 +137,13 @@ void World::layout_center_radial()
 void World::layout_random_scatter() 
 {
     central->posicion = sf::Vector2f(0, 0);
-    central->radio = config::TILE_SIZE;
+    central->radio = config::ISLAND_BASE_RADIUS;
 
     std::uniform_real_distribution<float> ang_dist(0.0f, 2.0f * 3.14159265f);
-    std::uniform_real_distribution<float> dist_dist(200.0f, 1400.0f);
+    std::uniform_real_distribution<float> dist_dist( config::SCATTER_MIN_DISTANCE, config::SCATTER_MAX_DISTANCE);
 
     // Distancia mínima entre islas (para no solaparse)
-    const float MIN_SEPARATION = 180.0f;
+    const float MIN_SEPARATION = config::SCATTER_MIN_SEPARATION;
     const int MAX_INTENTOS = 80;
 
     // Recorrer todas las islas del árbol y colocar cada una al azar
@@ -178,7 +177,7 @@ void World::layout_random_scatter()
             if (!overlap) 
             {
                 isla->posicion = pos;
-                isla->radio = config::TILE_SIZE;
+                isla->radio = config::ISLAND_BASE_RADIUS;
                 colocado = true;
                 break;
             }
@@ -190,12 +189,11 @@ void World::layout_random_scatter()
             float ang = ang_dist(rng);
             float dist = dist_dist(rng);
             isla->posicion = sf::Vector2f(std::cos(ang) * dist, std::sin(ang) * dist);
-            isla->radio = config::TILE_SIZE;
+            isla->radio = config::ISLAND_BASE_RADIUS;
         }
     }
 }
 
-// Añade aristas padre-hijo (lo que antes estaba en generate_tree_structure)
 void World::connect_tree_only() 
 {
     for (auto* isla : all_islands) 
@@ -219,8 +217,7 @@ void World::connect_tree_only()
     }
 }
 
-// TODO: paso 4
-void World::add_shortcuts(float max_distance, float probability) 
+void World::add_shortcuts(float max_distance, float probability) // TODO: paso 4
 {
     // Vacío por ahora
 }
@@ -374,6 +371,15 @@ void World::connect_proximity(float max_distance, float probability)
 
 void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle connection) 
 {
+     // Limpiar el mundo anterior
+    for (auto* isla : all_islands) 
+    {
+        delete isla;
+    }
+    all_islands.clear();
+    central = nullptr;
+    current = nullptr;
+    
     rng.seed(seed);
     next_island_id = 0;
 

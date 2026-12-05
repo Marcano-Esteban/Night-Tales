@@ -144,6 +144,13 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
                 const auto& cfg = get_prop_config(climbing_target->type);
                 ItemType item = prop_type_to_item(climbing_target->type);
                 int total = cfg.harvest_amount + get_character_def(character).harvest_bonus;
+
+                // Si es árbol con lianas, dar lianas en vez de ramas
+                if (climbing_target->type == PropType::TREE && climbing_target->has_lianas) 
+                {
+                    item = ItemType::LIANA;
+                }
+
                 int added = inventory.add_item(item, total);
                 if (added > 0) 
                 {
@@ -224,7 +231,7 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     
     // Movimiento con velocidad multiplicada si corre
     float current_speed = speed;
-    if (is_running && is_moving) current_speed *= 1.6f;
+    if (is_running && is_moving) current_speed *= config::PLAYER_RUN_MULTIPLIER;
     
     float nx = position.x + direction.x * current_speed * dt;
     if (is_valid_position(nx, position.y, map, tile_size, props)) position.x = nx;

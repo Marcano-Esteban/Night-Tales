@@ -2,7 +2,7 @@
 #include "../include/config.hpp"
 
 Island::Island(int id, IslandType tipo, int width, int height, unsigned int semilla, sf::Vector2f pos)
-    : id(id), tipo(tipo), semilla(semilla), profundidad(0), posicion(pos), radio(config::TILE_SIZE),
+    : id(id), tipo(tipo), semilla(semilla), profundidad(0), posicion(pos), radio(config::ISLAND_BASE_RADIUS),
       padre(nullptr), terrain(width, height, semilla), generated(false), is_loaded(false),
       explorada(false), modificada(false) {}
 

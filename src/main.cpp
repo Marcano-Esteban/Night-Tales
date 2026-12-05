@@ -65,7 +65,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
     // Save actual
     std::string current_save_filename;
     
-    std::vector<SaveSlotInfo> load_saves_cache;
+    Designar::DynArray<SaveSlotInfo> load_saves_cache;
     sf::Clock clock;
 
     LayoutStyle selected_layout = LayoutStyle::PARENT_RADIAL;
@@ -90,6 +90,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         if (selected_option == 0) 
                         {
                             state = AppState::NEW_GAME_MENU;
+                            selected_option = 0;
                             world_name_input = "";
                             seed_input = "";
                             error_message = "";
@@ -100,6 +101,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                             load_saves_cache = save_mgr.list_saves();
                             load_selected = 0;
                             state = AppState::LOAD_GAME_MENU;
+                            selected_option = 0;
                         } 
                         else if (selected_option == 3) 
                         {
@@ -156,6 +158,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     if (key->code == sf::Keyboard::Key::Escape) 
                     {
                         state = AppState::MAIN_MENU;
+                        selected_option = 0;
                     }
                     // Ciclar layouts (3 opciones)
                     if (key->code == sf::Keyboard::Key::L) 
@@ -180,6 +183,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     if (key->code == sf::Keyboard::Key::Escape) 
                     {
                         state = AppState::MAIN_MENU;
+                        selected_option = 0;
                     }
                     if (key->code == sf::Keyboard::Key::Up && load_selected > 0) 
                     {
@@ -189,7 +193,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     {
                         load_selected++;
                     }
-                    if (key->code == sf::Keyboard::Key::Delete && !load_saves_cache.empty()) 
+                    if (key->code == sf::Keyboard::Key::Delete && !load_saves_cache.is_empty()) 
                     {
                         std::string to_delete = load_saves_cache[load_selected].filename;
                         save_mgr.delete_save(to_delete);
@@ -199,7 +203,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                             load_selected--;
                         }
                     }
-                    if (key->code == sf::Keyboard::Key::Enter && !load_saves_cache.empty()) 
+                    if (key->code == sf::Keyboard::Key::Enter && !load_saves_cache.is_empty()) 
                     {
                         current_save_filename = load_saves_cache[load_selected].filename;
                         GameSaveData data;
@@ -242,10 +246,12 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         {
                             save_mgr.save_game(current_save_filename, game.get_save_data());
                             state = AppState::MAIN_MENU;
+                            selected_option = 0;
                         } 
                         else if (selected_option == 3) 
                         {
                             state = AppState::MAIN_MENU;
+                            selected_option = 0;
                         }
                     }
                 }
@@ -287,7 +293,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
         {
             game.draw(window);
             window.setView(window.getDefaultView());
-            sf::RectangleShape overlay(sf::Vector2f(1280, 720));
+            sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
             overlay.setFillColor(sf::Color(0, 0, 0, 150));
             window.draw(overlay);
             
@@ -330,7 +336,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             else if (state == AppState::LOAD_GAME_MENU) 
             {
                 std::string m = "=== CARGAR PARTIDA ===\n\n";
-                if (load_saves_cache.empty()) 
+                if (load_saves_cache.is_empty()) 
                 {
                     m += "No hay partidas guardadas\n";
                 } 
@@ -358,8 +364,8 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     CharacterType type = (CharacterType)i;
                     const auto& def = get_character_def(type);
         
-                    float x = 200.0f + i * 500.0f;
-                    float y = 150.0f;
+                    float x = config::WINDOW_WIDTH * 0.15f + i * (config::WINDOW_WIDTH * 0.4f);
+                    float y = config::WINDOW_HEIGHT * 0.2f;
         
                     // Fondo de la carta
                     sf::RectangleShape card(sf::Vector2f(400, 450));

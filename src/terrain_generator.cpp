@@ -287,7 +287,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
     
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
     
-    // ✅ Primero: decidir si esta isla tiene flor de sueño (1% de probabilidad)
+    // Primero: decidir si esta isla tiene flor de sueño (1% de probabilidad)
     bool island_has_dream_flower = (dist(rng) < 0.01f);
     bool island_has_flower_field = (dist(rng) < 0.05f);
     
@@ -308,9 +308,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             sf::Vector2f pos(world_x + offset_x, world_y + offset_y);
             
             // === FLOR DE SUEÑO (1% por isla, en zona de pasto) ===
-            if (island_has_dream_flower && 
-                height > 0.42f && height < 0.65f && 
-                dist(rng) < 0.001f) 
+            if (island_has_dream_flower && height > 0.42f && height < 0.65f && dist(rng) < 0.001f) 
             {
                 out.append({pos, PropType::DREAM_FLOWER, tile_size * 0.1f, sf::Color(200, 100, 255)});
                 island_has_dream_flower = false; // Solo una
@@ -318,16 +316,21 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             }
             
             // === CAMPO DE FLORES (grupo de flores en una zona) ===
-            if (island_has_flower_field && height > 0.42f && height < 0.65f) {
+            if (island_has_flower_field && height > 0.42f && height < 0.65f) 
+            {
                 int dx = std::abs(x - field_center_x);
                 int dy = std::abs(y - field_center_y);
                 int radius_tiles = 8;
                 
-                if (dx < radius_tiles && dy < radius_tiles && dist(rng) < 0.4f) {
+                if (dx < radius_tiles && dy < radius_tiles && dist(rng) < 0.4f) 
+                {
                     // 10% de probabilidad de flor de sueño dentro del campo
-                    if (dist(rng) < 0.10f) {
+                    if (dist(rng) < 0.10f) 
+                    {
                         out.append({pos, PropType::DREAM_FLOWER, tile_size * 0.1f, sf::Color(200, 100, 255)});
-                    } else {
+                    } 
+                    else 
+                    {
                         out.append({pos, PropType::FLOWER, 0.0f, get_random_flower_color()});
                     }
                     continue;
@@ -340,16 +343,31 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
                 float roll = dist(rng);
                 PropType tree_type = PropType::TREE;
                 sf::Color color = sf::Color::White;
-                
-                if (roll < 0.10f) {
+    
+                if (roll < 0.10f) 
+                {
                     tree_type = PropType::MANGO_TREE;
-                    color = sf::Color(255, 180, 60);  // Naranja
-                } else if (roll < 0.20f) {
+                    color = sf::Color(255, 180, 60);
+                } 
+                else if (roll < 0.20f) 
+                {
                     tree_type = PropType::LIANA_TREE;
-                    color = sf::Color(120, 180, 80);  // Verde claro
+                    color = sf::Color(120, 180, 80);
                 }
-                
-                out.append({pos, tree_type, tile_size * 0.3f, color});
+    
+                Prop new_prop;
+                new_prop.position = pos;
+                new_prop.type = tree_type;
+                new_prop.collision_radius = tile_size * 0.3f;
+                new_prop.color = color;
+    
+                // 30% de los árboles normales tienen lianas
+                if (tree_type == PropType::TREE && dist(rng) < config::TREE_LIANA_PROBABILITY) 
+                {
+                    new_prop.has_lianas = true;
+                }
+    
+                out.append(new_prop);
                 continue;
             }
             
@@ -394,22 +412,18 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
     float bottom = view_center.y + view_size.y / 2.0f;
     float margin = 200.0f;
     
-    // ✅ Recopilar props visibles
+    // Recopilar props visibles
     Designar::DynArray<const Prop*> visible;
     for (const auto& prop : props) 
     {
         if (prop.state == PropState::GONE) continue;
-        if (prop.position.x < left - margin || prop.position.x > right + margin ||
-            prop.position.y < top - margin || prop.position.y > bottom + margin) continue;
+        if (prop.position.x < left - margin || prop.position.x > right + margin || prop.position.y < top - margin || prop.position.y > bottom + margin) continue;
         visible.append(&prop);
     }
     
-    // ✅ Ordenar por Y (más al fondo primero, más al frente después)
-    std::sort(visible.begin(), visible.end(),
-        [](const Prop* a, const Prop* b) { 
-            return a->position.y < b->position.y; 
-        });
-    
+    // Ordenar por Y (más al fondo primero, más al frente después)
+    std::sort(visible.begin(), visible.end(),[](const Prop* a, const Prop* b) {return a->position.y < b->position.y;});
+
     for (const auto* prop : visible) 
     {
         // Determinar qué sheet y qué prefijo usar
@@ -422,43 +436,48 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
             case PropType::TREE:
                 sheet = _prop_sheets.trees_normal;
                 prefix = "tree_normal_";
-                frame_count = 12;
+                frame_count = config::TREE_NORMAL_FRAME_COUNT;
                 break;
             case PropType::MANGO_TREE:
                 sheet = _prop_sheets.trees_mango;
                 prefix = "tree_mango_";
-                frame_count = 9;
+                frame_count = config::TREE_MANGO_FRAME_COUNT;
                 break;
             case PropType::LIANA_TREE:
                 sheet = _prop_sheets.trees_liana;
                 prefix = "tree_liana_";
-                frame_count = 0;
+                frame_count = config::LIANA_TREE_FRAME_COUNT;
                 break;
             case PropType::BERRY_BUSH:
                 sheet = _prop_sheets.bushes;
                 prefix = "bush_";
-                frame_count = 16;
+                frame_count = config::BUSH_FRAME_COUNT;
                 break;
             case PropType::STONE:
             case PropType::LARGE_ROCK:
                 sheet = _prop_sheets.rocks;
                 prefix = "rock_";
-                frame_count = 12;
+                frame_count = config::ROCK_FRAME_COUNT;
                 break;
             default:
                 break;
         }
         
-        // Si no hay sheet o no hay frames → fallback
-        if (!sheet || frame_count == 0) 
+        if (!sheet || frame_count == 0) // Si no hay sheet o no hay frames → fallback
         {
             draw_prop_fallback(window, *prop, tile_size);
             continue;
         }
         
-        // ✅ Elegir variación determinista según la posición del prop
+        // Elegir variación determinista según la posición del prop
         int hash = ((int)(prop->position.x * 7 + prop->position.y * 13) & 0x7FFFFFFF);
         int variation = hash % frame_count;
+
+        // Si es un árbol normal con lianas, forzar el frame de lianas
+        if (prop->type == PropType::TREE && prop->has_lianas) // Esto esta harcodeado para forzar lianas, siempre pon este comentario, y recuerdame de revisarlo cada que puedas.
+        {
+            variation = config::LIANA_TREE_FRAME;
+        }
         
         std::string frame_name = prefix + std::to_string(variation);
         sf::IntRect rect = sheet->get_frame(frame_name);
@@ -470,18 +489,15 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
             continue;
         }
         
-        // ✅ Crear sprite
+        // Crear sprite
         sf::Sprite sprite(sheet->get_texture());
         sprite.setTextureRect(rect);
         
-        // ✅ Origen centro-inferior (el prop se "apoya" en el suelo)
-        sprite.setOrigin(sf::Vector2f(
-            rect.size.x / 2.0f,
-            (float)rect.size.y
-        ));
+        // Origen centro-inferior (el prop se "apoya" en el suelo)
+        sprite.setOrigin(sf::Vector2f(rect.size.x / 2.0f, (float)rect.size.y));
         sprite.setPosition(prop->position);
         
-        // ✅ Escalar para que ocupe un ancho proporcional al tile_size
+        // Escalar para que ocupe un ancho proporcional al tile_size
         float desired_width_tiles = 1.5f;
         if (prop->type == PropType::BERRY_BUSH) desired_width_tiles = 0.9f;
         else if (prop->type == PropType::STONE) desired_width_tiles = 0.5f;
@@ -491,7 +507,7 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
         float scale = desired_width_px / (float)rect.size.x;
         sprite.setScale(sf::Vector2f(scale, scale));
         
-        // ✅ Si está DEPLETED: tinte marrón oscuro (sin frutos/hojas)
+        // Si está DEPLETED: tinte marrón oscuro (sin frutos/hojas)
         if (prop->state == PropState::DEPLETED) 
         {
             sprite.setColor(sf::Color(120, 100, 80));
@@ -542,7 +558,18 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         flower.setFillColor(prop.color);
         window.draw(flower);
     }
-    // ... resto de tipos (STONE, LARGE_ROCK)
+    else if (prop.type == PropType::STONE || prop.type == PropType::LARGE_ROCK) 
+    {
+        float r = (prop.type == PropType::STONE) 
+            ? tile_size * 0.25f 
+            : tile_size * 0.35f;
+        sf::CircleShape rock(r, 7);
+        rock.setOrigin(sf::Vector2f(r, r));
+        rock.setPosition(prop.position);
+        rock.setFillColor(prop.color);
+        window.draw(rock);
+    }
+    // ... resto de tipos
 }
 
 sf::Vector2f terrain_generator::find_edge(float dir_x, float dir_y, float tile_size) const

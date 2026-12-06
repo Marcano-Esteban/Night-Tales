@@ -310,7 +310,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             // === FLOR DE SUEÑO (1% por isla, en zona de pasto) ===
             if (island_has_dream_flower && height > 0.42f && height < 0.65f && dist(rng) < 0.001f) 
             {
-                out.append({pos, PropType::DREAM_FLOWER, tile_size * 0.1f, sf::Color(200, 100, 255)});
+                out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(200, 100, 255)});
                 island_has_dream_flower = false; // Solo una
                 continue;
             }
@@ -327,7 +327,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
                     // 10% de probabilidad de flor de sueño dentro del campo
                     if (dist(rng) < 0.10f) 
                     {
-                        out.append({pos, PropType::DREAM_FLOWER, tile_size * 0.1f, sf::Color(200, 100, 255)});
+                        out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(200, 100, 255)});
                     } 
                     else 
                     {
@@ -358,7 +358,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
                 Prop new_prop;
                 new_prop.position = pos;
                 new_prop.type = tree_type;
-                new_prop.collision_radius = tile_size * 0.3f;
+                new_prop.collision_radius = tile_size * config::PROP_TREE_COLLISION_TILES;
                 new_prop.color = color;
     
                 // 30% de los árboles normales tienen lianas
@@ -381,21 +381,21 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             // === ARBUSTO DE MORAS (30% de probabilidad por isla, aquí 3%) ===
             if (height > 0.42f && height < 0.55f && dist(rng) < 0.03f) 
             {
-                out.append({pos, PropType::BERRY_BUSH, tile_size * 0.2f, sf::Color(100, 50, 150)});
+                out.append({pos, PropType::BERRY_BUSH, tile_size * config::PROP_BUSH_COLLISION_TILES, sf::Color(100, 50, 150)});
                 continue;
             }
             
             // === ROCA GRANDE (zonas altas, 1% de probabilidad) ===
             if (height > 0.55f && height < 0.85f && dist(rng) < 0.01f) 
             {
-                out.append({pos, PropType::LARGE_ROCK, tile_size * 0.4f, sf::Color(100, 100, 110)});
+                out.append({pos, PropType::LARGE_ROCK, tile_size * config::PROP_LARGE_ROCK_COLLISION_TILES, sf::Color(100, 100, 110)});
                 continue;
             }
             
             // === PIEDRA PEQUEÑA (zonas altas, 1.5%) ===
             if (height > 0.55f && height < 0.85f && dist(rng) < 0.015f) 
             {
-                out.append({pos, PropType::STONE, tile_size * 0.25f, sf::Color(120, 120, 130)});
+                out.append({pos, PropType::STONE, tile_size * config::PROP_STONE_COLLISION_TILES, sf::Color(120, 120, 130)});
             }
         }
     }

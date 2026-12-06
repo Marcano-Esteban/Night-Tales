@@ -10,8 +10,8 @@ const PropConfig& get_prop_config(PropType type)
         { 3.0f, 2, "liana",         22.0f },  // LIANA_TREE
         { 0.0f, 0, "",               5.0f },  // FLOWER (decorativa)
         { 0.0f, 1, "flor de sueno",  6.0f },  // DREAM_FLOWER (no renovable)
-        { 0.0f, 5, "piedra",        25.0f },  // STONE (no renovable)
-        { 0.0f, 10, "piedra",       35.0f },  // LARGE_ROCK (da muchas)
+        { 0.0f, 1, "piedra",        25.0f },  // STONE (no renovable)
+        { 3.0f, 2, "piedra",       35.0f },  // LARGE_ROCK
         { 2.0f, 1, "mora",          15.0f },  // BERRY_BUSH
     };
     return configs[(int)type];

@@ -262,6 +262,7 @@ void Game::draw(sf::RenderWindow& window)
     for (auto& p : players) p.draw(window);
 
     draw_day_night_overlay(window);
+    draw_debug_overlays(window); 
     
     window.setView(window.getDefaultView());
     
@@ -452,6 +453,78 @@ void Game::draw_day_night_overlay(sf::RenderWindow& window)
     window.draw(overlay);
 }
 
+void Game::draw_debug_overlays(sf::RenderWindow& window) 
+{
+    if (!config::DEBUG_DRAW_COLLISIONS && !config::DEBUG_DRAW_INTERACTION && !config::DEBUG_DRAW_PLAYER) return;
+                                      
+    if (!current_island) return;
+    
+    const player* p = get_primary_player();
+    if (!p) return;
+    
+    const float player_radius = p->get_radius();
+    const float margin = config::PROP_INTERACTION_MARGIN;
+    
+    auto draw_circle_outline = [&window](sf::Vector2f center, float radius, sf::Color color) 
+    {
+        if (radius <= 0.0f) return;
+        sf::CircleShape circle(radius);
+        circle.setOrigin(sf::Vector2f(radius, radius));
+        circle.setPosition(center);
+        circle.setFillColor(sf::Color::Transparent);
+        circle.setOutlineColor(color);
+        circle.setOutlineThickness(2.0f);
+        window.draw(circle);
+    };
+    
+    // --- Props ---
+    if (config::DEBUG_DRAW_COLLISIONS || config::DEBUG_DRAW_INTERACTION)   
+    {
+        for (const auto& prop : current_island->props) 
+        {
+            if (prop.state == PropState::GONE) continue;
+            
+            bool is_tree = (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE ||  prop.type == PropType::LIANA_TREE);
+
+            if (config::DEBUG_DRAW_COLLISIONS) 
+            {
+                if (is_tree) 
+                {
+                    sf::Vector2f center = prop.position;
+                    center.y -= config::TILE_SIZE * 0.35f;
+                    draw_circle_outline(center, player_radius + prop.collision_radius, sf::Color::Red);
+                }
+                else if (prop.type == PropType::LARGE_ROCK) 
+                {
+                    draw_circle_outline(prop.position, player_radius + prop.collision_radius, sf::Color::Red);
+                }
+            }
+            
+            if (config::DEBUG_DRAW_INTERACTION) 
+            {
+                if (prop_type_to_item(prop.type) == ItemType::NONE) continue;
+                if (!is_tree && prop.state != PropState::AVAILABLE) continue;
+                draw_circle_outline(prop.position, player_radius + prop.collision_radius + margin, sf::Color::Blue);
+            }
+        }
+        
+        // --- Portales (azul) ---
+        if (config::DEBUG_DRAW_INTERACTION) 
+        {
+            for (const auto& conexion : current_island->vecinas) 
+            {
+                draw_circle_outline(conexion.position, player_radius + conexion.radius + margin, sf::Color::Blue);
+            }
+        }
+    }
+    
+    // --- Jugador (verde) ---     
+    if (config::DEBUG_DRAW_PLAYER) 
+    {
+        draw_circle_outline(p->get_position(), player_radius, sf::Color::Green);
+    }
+}
+
 Prop* Game::find_interactable_prop() 
 {
     player* p = get_primary_player();
@@ -472,7 +545,7 @@ Prop* Game::find_interactable_prop()
         float dx = p->get_position().x - prop.position.x;
         float dy = p->get_position().y - prop.position.y;
         float dist = std::sqrt(dx*dx + dy*dy);
-        if (dist < p->get_radius() + prop.collision_radius && dist < min_dist) 
+        if (dist < p->get_radius() + prop.collision_radius + config::PROP_INTERACTION_MARGIN && dist < min_dist) 
         {
             best = &prop;
             min_dist = dist;
@@ -512,20 +585,41 @@ void Game::handle_interact()
     {
         // Los 3 tipos de árbol se escalan
         bool is_tree = (target_prop->type == PropType::TREE || target_prop->type == PropType::MANGO_TREE ||  target_prop->type == PropType::LIANA_TREE);
-                              
+       
         if (is_tree) 
         {
             p->try_climb(target_prop);
         } 
-        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::LARGE_ROCK ||
-                    target_prop->type == PropType::BERRY_BUSH || target_prop->type == PropType::DREAM_FLOWER) 
-                 
+        else if (target_prop->type == PropType::LARGE_ROCK)
+        {
+            // Gap #1: solo Káiser puede romper rocas grandes (habilidad BREAK_ROCKS).
+            // Manga necesitará un pico (crafteo futuro).
+            if (current_character != CharacterType::KAISER) return;
+
+            const auto& cfg = get_prop_config(PropType::LARGE_ROCK);
+            int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
+
+            int added = p->get_inventory().add_item(ItemType::STONE, amount);
+            if (added > 0)
+            {
+                if (cfg.respawn_days > 0.0f) 
+                {
+                    target_prop->state = PropState::DEPLETED;
+                    target_prop->respawn_at_playtime = playtime + cfg.respawn_days * day_duration_seconds;
+                } 
+                else 
+                {
+                    target_prop->state = PropState::GONE;
+                }
+            }
+        }
+        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH ||  target_prop->type == PropType::DREAM_FLOWER)         
         {
             const auto& cfg = get_prop_config(target_prop->type);
             ItemType item = prop_type_to_item(target_prop->type);
         
-            int amount = cfg.harvest_amount;
-            if (current_character == CharacterType::KAISER && (target_prop->type == PropType::STONE || target_prop->type == PropType::LARGE_ROCK)) amount *= 2;
+            // Gap #2: bonus unificado — harvest_bonus en todos los tipos
+            int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
 
             int added = p->get_inventory().add_item(item, amount);
             if (added > 0) 
@@ -774,7 +868,8 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
                 prompt_text += "Recoger piedra";
                 break;
             case PropType::LARGE_ROCK:
-                prompt_text += "Romper roca";
+                if (current_character == CharacterType::KAISER) prompt_text += "Extraer piedras";
+                else  prompt_text += "Necesitas un pico";
                 break;
             case PropType::BERRY_BUSH:
                 prompt_text += "Recoger moras";

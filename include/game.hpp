@@ -63,6 +63,8 @@ private:
     player* get_primary_player() { return players.is_empty() ? nullptr : &players[0]; }
     const player* get_primary_player() const { return players.is_empty() ? nullptr : &players[0]; }
 
+    void draw_debug_overlays(sf::RenderWindow& window);
+
 public:
     Game();
     void init(sf::Font& f);

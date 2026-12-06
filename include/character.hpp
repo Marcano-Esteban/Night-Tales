@@ -3,13 +3,15 @@
 
 enum class CharacterType { MANGA = 0, KAISER = 1 };
 
-enum class UniqueAbility {
+enum class UniqueAbility 
+{
     NONE,
     NIGHT_VISION,    // Manga: ve en la oscuridad
     BREAK_ROCKS      // Káiser: rompe rocas grandes
 };
 
-struct CharacterDef {
+struct CharacterDef 
+{
     const char* name;
     const char* description;
     float speed_mult;

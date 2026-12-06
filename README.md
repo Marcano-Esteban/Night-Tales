@@ -69,39 +69,39 @@ Rueda del ratón	Zoom
 🏗️ Arquitectura
 El proyecto sigue una arquitectura en capas con separación de responsabilidades:
 
-text
-src/
-├── main.cpp               # Punto de entrada, máquina de estados
-├── game.cpp/hpp           # Coordinador del gameplay
-├── world.cpp/hpp          # Gestión de islas y generación
-├── island.cpp/hpp         # Cada isla individual
-├── terrain_generator.*    # Generación de terreno (Perlin + warping)
-├── noise_generator.*      # Algoritmo de ruido
-├── height_map.*           # Mapa de alturas
-├── player.cpp/hpp         # Jugador con stats e inventario
-├── inventory.cpp/hpp      # Sistema de inventario
-├── item.cpp/hpp           # Definición de items
-├── prop.cpp/hpp           # Props del mundo (árboles, etc.)
-├── save_manager.*         # Guardado/carga de partidas
-└── utilyties.*            # Funciones auxiliares
+- text
+- src/
+- ├── main.cpp               # Punto de entrada, máquina de estados.
+- ├── game.cpp/hpp           # Coordinador del gameplay.
+- ├── world.cpp/hpp          # Gestión de islas y generación.
+- ├── island.cpp/hpp         # Cada isla individual.
+- ├── terrain_generator.*    # Generación de terreno (Perlin + warping).
+- ├── noise_generator.*      # Algoritmo de ruido.
+- ├── height_map.*           # Mapa de alturas.
+- ├── player.cpp/hpp         # Jugador con stats e inventario.
+- ├── inventory.cpp/hpp      # Sistema de inventario.
+- ├── item.cpp/hpp           # Definición de items.
+- ├── prop.cpp/hpp           # Props del mundo (árboles, etc.).
+- ├── save_manager.*         # Guardado/carga de partidas.
+- └── utilyties.*            # Funciones auxiliares.
 Para más detalles, consulta el Documento de Diseño de Software.
 
 🧪 Uso de DeSiGNAR
 El proyecto usa Designar::DynArray (equivalente a std::vector) para los contenedores principales, cumpliendo con el requisito de la asignatura. La jerarquía de islas se implementa como un árbol N-ario autorreferencial (cada Island conoce a su padre, hijas y vecinas), lo que permite combinar generación jerárquica con navegación por grafo.
 
 🗺️ Roadmap
-☑ Generación procedural de islas (3 layouts, 4 conexiones).
-☑ Sistema de props con recolección y respawn.
-☑ Inventario y stats del jugador.
-☑ Ciclo día/noche.
-☑ Guardado y carga de partidas.
-☑ Menús de inicio, pausa y carga.
-□ Sprites (reemplazar dibujos primitivos por imágenes).
-□ Multijugador local (split-screen).
-□ Crafteo (ramas + piedras → herramientas).
-□ Combate con monstruos.
-□ Menú de opciones (volumen, resolución).
-□ Migrar a CMake para compilación multiplataforma más sencilla.
+- ☑ Generación procedural de islas (3 layouts, 4 conexiones). 
+- ☑ Sistema de props con recolección y respawn. 
+- ☑ Inventario y stats del jugador. 
+- ☑ Ciclo día/noche. 
+- ☑ Guardado y carga de partidas. 
+- ☑ Menús de inicio, pausa y carga. 
+- □ Sprites (reemplazar dibujos primitivos por imágenes). 
+- □ Multijugador local (split-screen). 
+- □ Crafteo (ramas + piedras → herramientas). 
+- □ Combate con monstruos. 
+- □ Menú de opciones (volumen, resolución). 
+- □ Migrar a CMake para compilación multiplataforma más sencilla. 
 
 👥 Autor
 Esteban Marcano

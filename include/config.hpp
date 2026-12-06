@@ -42,9 +42,24 @@ namespace config
     constexpr int ROCK_FRAME_COUNT = 12;
 
     constexpr float TREE_LIANA_PROBABILITY = 0.30f;
-    
 
-    // ========== Media prioridad (Estetica) =========
+    // ========= Hitboxes de props (multiplicador de TILE_SIZE) 
+    // Ajustan el radio de colisión de cada prop. Afectan al círculo rojo (colisión)
+    // y, sumado a PROP_INTERACTION_MARGIN, al azul (interacción).
+    constexpr float PROP_TREE_COLLISION_TILES        = 0.1f;   // TREE, MANGO_TREE, LIANA_TREE
+    constexpr float PROP_BUSH_COLLISION_TILES        = 0.2f;   // BERRY_BUSH
+    constexpr float PROP_STONE_COLLISION_TILES       = 0.25f;  // STONE
+    constexpr float PROP_LARGE_ROCK_COLLISION_TILES  = 0.25f;   // LARGE_ROCK
+    constexpr float PROP_DREAM_FLOWER_COLLISION_TILES = 0.1f;  // DREAM_FLOWER
+    constexpr float PROP_INTERACTION_MARGIN = 5.0f;
+
+    // ========= Debug
+    // Poner en true para visualizar rangos en pantalla
+    constexpr bool DEBUG_DRAW_COLLISIONS  = false;  // borde rojo: zona de colisión
+    constexpr bool DEBUG_DRAW_INTERACTION = false;  // borde azul: zona de interacción
+    constexpr bool DEBUG_DRAW_PLAYER = false;      // borde verde: radio de colisión del jugador
+
+    // ========== Media prioridad (Estetica) 
     // Escala de sprites del jugador
     constexpr float PLAYER_SPRITE_SCALE = 0.2f;
     constexpr float PLAYER_FOOT_OFFSET = 0.95f;
@@ -60,7 +75,7 @@ namespace config
     constexpr float PROP_STONE_WIDTH_TILES = 0.5f;
     constexpr float PROP_LARGE_ROCK_WIDTH_TILES = 1.2f;
 
-    // ========= Baja prioridad ===============
+    // ========= Baja prioridad
     // Minimapa
     constexpr int   MINIMAP_WIDTH = 320;
     constexpr int   MINIMAP_HEIGHT = 180;

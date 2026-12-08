@@ -219,10 +219,21 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             {
                 if (const auto* key = event->getIf<sf::Event::KeyPressed>()) 
                 {
+                    if (game.is_crafting_open())
+                    {
+                        if (key->code == sf::Keyboard::Key::Up)    game.craft_navigate(-1);
+                        if (key->code == sf::Keyboard::Key::Down)  game.craft_navigate(1);
+                        if (key->code == sf::Keyboard::Key::Enter) game.craft_confirm();
+                        if (key->code == sf::Keyboard::Key::C)     game.toggle_crafting();
+                        if (key->code == sf::Keyboard::Key::Escape) game.toggle_crafting();  
+                        continue;
+                    }
+
                     if (key->code == sf::Keyboard::Key::Escape) state = AppState::PAUSED;
                     if (key->code == sf::Keyboard::Key::M) game.toggle_big_map();
                     if (key->code == sf::Keyboard::Key::E) game.handle_interact();
-                    if (key->code == sf::Keyboard::Key::F) game.handle_eat();   
+                    if (key->code == sf::Keyboard::Key::F) game.handle_eat();
+                    if (key->code == sf::Keyboard::Key::C) game.toggle_crafting();    
                 }
             }
             else if (state == AppState::PAUSED) 

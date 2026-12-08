@@ -109,6 +109,14 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
     file << "pos_y=" << data.player_position.y << "\n";
+    file << "inventory=";
+    for (int i = 0; i < data.player_inventory.size(); ++i) 
+    {
+        const auto& s = data.player_inventory[i];
+        if (i > 0) file << ";";
+        file << (int)s.type << ":" << s.quantity;
+    }
+    file << "\n";
 
     file << "[ISLANDS]\n";
     for (const auto& isla : data.islands) 
@@ -169,6 +177,22 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
                 isla.deltas.append(d);
             }
             out.islands.append(isla);
+        }
+
+        if (line.find("inventory=") == 0) 
+        {
+            std::string payload = line.substr(10);
+            std::stringstream ss(payload);
+            std::string item;
+            while (std::getline(ss, item, ';')) 
+            {
+                if (item.empty()) continue;
+                auto c = item.find(':');
+                InventorySlot slot;
+                slot.type = (ItemType)std::stoi(item.substr(0, c));
+                slot.quantity = std::stoi(item.substr(c + 1));
+                out.player_inventory.append(slot);
+            }
         }
     }
     return true;

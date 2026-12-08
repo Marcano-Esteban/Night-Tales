@@ -3,6 +3,7 @@
 #include <string>
 #include <ctime>
 #include <SFML/System/Vector2.hpp>
+#include "inventory.hpp" 
 #include "prop.hpp"
 
 struct IslandSaveData 
@@ -22,6 +23,7 @@ struct GameSaveData
     long long last_played = 0;
     sf::Vector2f player_position = {0.0f, 0.0f};
     Designar::DynArray<IslandSaveData> islands;
+    Designar::DynArray<InventorySlot> player_inventory;
     int layout_style = 0;
     int connection_style = 0;
     int character_type = 0; 

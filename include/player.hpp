@@ -50,6 +50,7 @@ private:
     float climb_duration_down;
     
     CharacterType character;
+    bool input_blocked = false;
     
     bool is_valid_position(float x, float y, const height_map& map, float tile_size, const Designar::DynArray<Prop>& props);                      
     void set_animation(const std::string& anim);
@@ -77,6 +78,9 @@ public:
     void add_sanity(float amount) { stats.sanity = std::min(stats.max_sanity, stats.sanity + amount); }
     void damage(float amount) { stats.health = std::max(0.0f, stats.health - amount); }
     void reduce_sanity(float amount) { stats.sanity = std::max(0.0f, stats.sanity - amount); }
+
+    void set_input_blocked(bool blocked) { input_blocked = blocked; }
+    bool is_input_blocked() const { return input_blocked; }
     
     UniqueAbility get_unique_ability() const;
 };

@@ -135,6 +135,18 @@ void Game::load_from_save(const GameSaveData& data)
     
     // Helper: crear jugador
     setup_player(data.player_position);
+    if (player* p = get_primary_player()) 
+    {
+        p->get_inventory().clear();
+        for (int i = 0; i < data.player_inventory.size(); ++i) 
+        {
+            const auto& s = data.player_inventory[i];
+            if (!s.is_empty()) 
+            {
+                p->get_inventory().set_slot(i, s.type, s.quantity);
+            }                                
+        }
+    }
     
     camera.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     camera.setCenter(get_player_position());
@@ -183,6 +195,15 @@ GameSaveData Game::get_save_data() const
             isl.deltas = isla->prop_deltas;
         }
         data.islands.append(isl);
+    }
+
+    if (const player* p = get_primary_player()) 
+    {
+        const auto& slots = p->get_inventory().get_slots();
+        for (int i = 0; i < slots.size(); ++i) 
+        { 
+            data.player_inventory.append(slots[i]);
+        }
     }
     return data;
 }
@@ -592,9 +613,9 @@ void Game::handle_interact()
         } 
         else if (target_prop->type == PropType::LARGE_ROCK)
         {
-            // Gap #1: solo Káiser puede romper rocas grandes (habilidad BREAK_ROCKS).
-            // Manga necesitará un pico (crafteo futuro).
-            if (current_character != CharacterType::KAISER) return;
+            bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
+            bool can_break = (current_character == CharacterType::KAISER) || has_pickaxe;
+            if (!can_break) return;
 
             const auto& cfg = get_prop_config(PropType::LARGE_ROCK);
             int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
@@ -869,6 +890,7 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
                 break;
             case PropType::LARGE_ROCK:
                 if (current_character == CharacterType::KAISER) prompt_text += "Extraer piedras";
+                else if (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0) prompt_text += "Extraer piedras (pico)";
                 else  prompt_text += "Necesitas un pico";
                 break;
             case PropType::BERRY_BUSH:
@@ -902,6 +924,101 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
     window.draw(prompt);
 }
 
+void Game::draw_crafting(sf::RenderWindow& window) 
+{
+    if (!show_crafting) return;
+    window.setView(window.getDefaultView());
+    
+    const player* p = get_primary_player();
+    if (!p) return;
+    const auto& inv = p->get_inventory();
+    
+    // Overlay oscuro
+    sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
+    overlay.setFillColor(sf::Color(0, 0, 0, 200));
+    window.draw(overlay);
+    
+    // Título
+    sf::Text title(*font, "=== CRAFTEO ===", 28);
+    title.setFillColor(sf::Color::White);
+    title.setPosition(sf::Vector2f(80, 60));
+    window.draw(title);
+    
+    // Lista de recetas
+    const auto& recipes = crafting.get_recipes();
+    float y = 140.0f;
+    for (int i = 0; i < recipes.size(); ++i) 
+    {
+        const auto& r = recipes[i];
+        bool can = crafting.can_craft(inv, i);
+        
+        std::string marker = (i == craft_selected ? "> " : "  ");
+        sf::Text name(*font, marker + r.name, 20);
+        name.setFillColor(can ? sf::Color::White : sf::Color(150, 150, 150));
+        if (i == craft_selected) name.setFillColor(can ? sf::Color::Yellow : sf::Color(200, 100, 100));
+        name.setPosition(sf::Vector2f(80, y));
+        window.draw(name);
+        
+        // Ingredientes con tienes/necesitas
+        std::string ings;
+        for (int k = 0; k < r.ingredients.size(); ++k) 
+        {
+            const auto& ing = r.ingredients[k];
+            int have = inv.count_item(ing.type);
+            if (k > 0) ings += "   ";
+            ings += std::string(get_item_def(ing.type).name) + " " + std::to_string(have) + "/" + std::to_string(ing.quantity); 
+        }
+        sf::Text ing_text(*font, ings, 14);
+        ing_text.setFillColor(sf::Color(200, 200, 200));
+        ing_text.setPosition(sf::Vector2f(100, y + 28));
+        window.draw(ing_text);
+        
+        // Descripción
+        sf::Text desc(*font, r.description, 14);
+        desc.setFillColor(sf::Color(160, 160, 160));
+        desc.setPosition(sf::Vector2f(100, y + 48));
+        window.draw(desc);
+        
+        y += 90.0f;
+    }
+    
+    // Footer
+    sf::Text footer(*font, "[C] cerrar   [ENTER] craftear", 16);
+    footer.setFillColor(sf::Color(180, 180, 180));
+    footer.setPosition(sf::Vector2f(80, config::WINDOW_HEIGHT - 60.0f));
+    window.draw(footer);
+}
+
+void Game::toggle_crafting() 
+{
+    if (is_transitioning) return;
+    player* p = get_primary_player();
+    if (!p || p->is_busy()) return;   // no abrir si está escalando
+    
+    show_crafting = !show_crafting;
+    craft_selected = 0;
+    
+    if (p) p->set_input_blocked(show_crafting);
+}
+
+void Game::craft_navigate(int delta) 
+{
+    if (!show_crafting) return;
+    int count = crafting.recipe_count();
+    if (count == 0) return;
+    craft_selected += delta;
+    if (craft_selected < 0) craft_selected = count - 1;
+    if (craft_selected >= count) craft_selected = 0;
+}
+
+void Game::craft_confirm() 
+{
+    if (!show_crafting) return;
+    player* p = get_primary_player();
+    if (!p) return;
+    crafting.craft(p->get_inventory(), craft_selected);
+}
+
 void Game::handle_eat() 
 {
     player* p = get_primary_player(); 
@@ -916,6 +1033,7 @@ void Game::draw_hud(sf::RenderWindow& window)
     draw_inventory_hud(window);
     draw_interaction_prompt(window);
     draw_clock(window);
+    if (show_crafting) draw_crafting(window);
 }
 
 sf::Vector2f Game::get_player_position() const 

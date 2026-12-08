@@ -9,6 +9,8 @@ enum class ItemType
     MANGO,          // Mango 
     LIANA,          // Liana 
     DREAM_FLOWER,   // Flor de sueño
+    STONE_PICKAXE,   // ← nuevo
+    STONE_KNIFE,     // ← nuevo
     ITEM_COUNT
 };
 

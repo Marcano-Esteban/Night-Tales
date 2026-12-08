@@ -9,6 +9,7 @@
 #include "player.hpp"
 #include "save_manager.hpp"
 #include "sprite_sheet_manager.hpp"
+#include "crafting.hpp" 
 
 class Game 
 {
@@ -29,6 +30,10 @@ private:
     float time_of_day = 0.25f;
     float day_duration_seconds = config::DAY_DURATION_SECONDS;
     float playtime = 0.0f;
+
+    CraftingManager crafting;
+    bool show_crafting = false;
+    int craft_selected = 0;
     
     unsigned int current_seed = 0;
     std::string current_world_name;
@@ -64,6 +69,7 @@ private:
     const player* get_primary_player() const { return players.is_empty() ? nullptr : &players[0]; }
 
     void draw_debug_overlays(sf::RenderWindow& window);
+    void draw_crafting(sf::RenderWindow& window);
 
 public:
     Game();
@@ -87,6 +93,12 @@ public:
     
     void toggle_big_map() { show_big_map = !show_big_map; }
     bool is_big_map_open() const { return show_big_map; }
+
+    void toggle_crafting();
+    bool is_crafting_open() const { return show_crafting; }
+    void craft_navigate(int delta);
+    void craft_confirm();
+    CraftingManager& get_crafting() { return crafting; }
     
     float get_time_of_day() const { return time_of_day; }
     unsigned int get_seed() const { return current_seed; }

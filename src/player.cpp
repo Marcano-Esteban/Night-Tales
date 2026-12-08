@@ -195,6 +195,14 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     {
         stats.health = std::max(0.0f, stats.health - 1.0f * dt);
     }
+
+    if (input_blocked) 
+    {
+        set_animation("idle");
+        update_animation(dt);
+        sprite->setPosition(position);
+        return;
+    }
     
     // Input
     sf::Vector2f direction(0.0f, 0.0f);

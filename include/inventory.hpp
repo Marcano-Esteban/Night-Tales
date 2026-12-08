@@ -32,6 +32,9 @@ public:
     int total_slots() const { return max_slots; }
     const Designar::DynArray<InventorySlot>& get_slots() const { return slots; }
 
-    // ✅ Preparado para ampliar (mochila, cofre, etc.)
+    void clear();
+    void set_slot(int index, ItemType type, int quantity);
+
+    // Preparado para ampliar (mochila, cofre, etc.)
     void resize(int new_size);
 };

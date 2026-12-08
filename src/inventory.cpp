@@ -102,3 +102,19 @@ void Inventory::resize(int new_size)
     slots = new_slots;
     max_slots = new_size;
 }
+
+void Inventory::clear() 
+{
+    for (auto& slot : slots) 
+    {
+        slot.type = ItemType::NONE;
+        slot.quantity = 0;
+    }
+}
+
+void Inventory::set_slot(int index, ItemType type, int quantity) 
+{
+    if (index < 0 || index >= slots.size()) return;
+    slots[index].type = type;
+    slots[index].quantity = quantity;
+}

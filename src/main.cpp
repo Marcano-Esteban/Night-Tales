@@ -15,6 +15,7 @@ std::string layout_to_string(LayoutStyle l)
         case LayoutStyle::PARENT_RADIAL:  return "Alrededor del padre";
         case LayoutStyle::CENTER_RADIAL:  return "Anillos desde el centro";
         case LayoutStyle::RANDOM_SCATTER: return "Aleatorio (archipielago)";
+        case LayoutStyle::HEX_GRID:       return "Rejilla hexagonal";   
     }
     return "?";
 }
@@ -164,7 +165,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     if (key->code == sf::Keyboard::Key::L) 
                     {
                         int l = (int)selected_layout;
-                        l = (l + 1) % 3;
+                        l = (l + 1) % 4;
                         selected_layout = (LayoutStyle)l;
                     }
                     // Ciclar conexiones (4 opciones)
@@ -279,9 +280,8 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         CharacterType chosen = (CharacterType)char_select_index;
                         unsigned int final_seed = seed_input.empty() ? (unsigned int)std::time(nullptr) : std::stoul(seed_input);
                        
-                        game.start_new_game(world_name_input, final_seed, 1,
-                                selected_layout, selected_connection, chosen);
-
+                        game.start_new_game(world_name_input, final_seed, 1, selected_layout, selected_connection, chosen);
+   
                         save_mgr.save_game(current_save_filename, game.get_save_data());
                         state = AppState::PLAYING;
                     }
@@ -338,7 +338,14 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                 m += "Nombre: " + world_name_input + (typing_name ? "_" : "") + "\n\n";
                 m += "Semilla: " + seed_input + (!typing_name ? "_" : "") + "\n\n";
                 m += "Layout [L]: " + layout_to_string(selected_layout) + "\n";
-                m += "Conexion [C]: " + connection_to_string(selected_connection) + "\n\n";
+                if (selected_layout == LayoutStyle::HEX_GRID) 
+                {
+                    m += "Conexion: Rejilla automatica (forzada)\n\n";
+                } 
+                else 
+                {
+                    m += "Conexion [C]: " + connection_to_string(selected_connection) + "\n\n";
+                }
                 if (!error_message.empty()) m += "⚠ " + error_message + "\n\n";
                 m += "ENTER para continuar, ESC para volver";
                 menu_text.setString(m);

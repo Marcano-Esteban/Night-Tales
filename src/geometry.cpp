@@ -66,4 +66,60 @@ bool segments_intersect(sf::Vector2f a1, sf::Vector2f a2,
             u >= -EPSILON && u <= 1.0f + EPSILON);
 }
 
+// ========== Hex grid ==========
+
+// Direcciones axiales estándar (redblobgames), empezando por E y en sentido horario:
+// 0:E(+1,0) 1:SE(0,+1) 2:SW(-1,+1) 3:W(-1,0) 4:NW(0,-1) 5:NE(+1,-1)
+static const int HEX_DQ[6] = {+1,  0, -1, -1,  0, +1};
+static const int HEX_DR[6] = { 0, +1, +1,  0, -1, -1};
+
+Designar::DynArray<sf::Vector2i> hex_spiral(int n) 
+{
+    Designar::DynArray<sf::Vector2i> result;
+    if (n <= 0) return result;
+    
+    result.append(sf::Vector2i(0, 0));
+    if (n == 1) return result;
+    
+    // Anillo k: empezar en (0,0) + k pasos en dirección NW (4),
+    // luego recorrer el anillo con k pasos en cada una de las 6 direcciones.
+    for (int k = 1; (int)result.size() < n; ++k) 
+    {
+        int q = 0, r = 0;
+        for (int s = 0; s < k; ++s) 
+        { 
+            q += HEX_DQ[4]; 
+            r += HEX_DR[4]; 
+        }
+        
+        for (int side = 0; side < 6; ++side) 
+        {
+            for (int step = 0; step < k; ++step) 
+            {
+                if ((int)result.size() >= n) return result;
+                result.append(sf::Vector2i(q, r));
+                q += HEX_DQ[side];
+                r += HEX_DR[side];
+            }
+        }
+    }
+    return result;
+}
+
+sf::Vector2f hex_to_pixel(sf::Vector2i cell, float cell_size) 
+{
+    const float sqrt3 = 1.7320508f;
+    float x = cell_size * sqrt3 * (cell.x + cell.y * 0.5f);
+    float y = cell_size * 1.5f * cell.y;
+    return sf::Vector2f(x, y);
+}
+
+void hex_neighbors(sf::Vector2i cell, sf::Vector2i out[6]) 
+{
+    for (int i = 0; i < 6; ++i) 
+    {
+        out[i] = sf::Vector2i(cell.x + HEX_DQ[i], cell.y + HEX_DR[i]);
+    }
+}
+
 } // namespace geom

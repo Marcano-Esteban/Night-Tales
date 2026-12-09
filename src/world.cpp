@@ -479,12 +479,21 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
     // 2. Generar estructura (islas y jerarquía)
     generate_tree_structure(central, 3);
 
+    // Si el layout es HEX_GRID, forzar REGILLA (el hex grid sin conexiones hex no tiene sentido)
+    if (layout == LayoutStyle::HEX_GRID) 
+    {
+        connection = ConnectionStyle::REGILLA;
+    }
+        
+    hex_coords.clear(); // Limpiar hex_coords de mundos anteriores
+
     // 3. Aplicar layout
     switch (layout) 
     {
         case LayoutStyle::PARENT_RADIAL:  layout_parent_radial();  break;
         case LayoutStyle::CENTER_RADIAL:  layout_center_radial();  break;
         case LayoutStyle::RANDOM_SCATTER: layout_random_scatter(); break;
+        case LayoutStyle::HEX_GRID:       layout_hex_grid();       break;
     }
 
     // 4. Aplicar conexiones
@@ -504,6 +513,10 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
         case ConnectionStyle::PROXIMITY:
             connect_proximity(config::PROXIMITY_MAX_DISTANCE, config::PROXIMITY_PROBABILITY); 
             break;
+        case ConnectionStyle::REGILLA:    
+            connect_hex_grid(config::HEX_CONNECTION_PROB); 
+            break;
+
     }
 
     // 5. Conectar portales físicos (bucle existente, sin cambios)
@@ -537,6 +550,136 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
 
     central->load();
     current = central;
+}
+
+void World::layout_hex_grid() 
+{
+    central->radio = config::ISLAND_BASE_RADIUS;
+    
+    int n = (int)all_islands.size();
+    hex_coords = geom::hex_spiral(n);
+    
+    std::uniform_real_distribution<float> jitter_dist(
+        -config::HEX_CELL_SIZE * config::HEX_JITTER,
+        +config::HEX_CELL_SIZE * config::HEX_JITTER);
+    
+    for (int i = 0; i < n; ++i) 
+    {
+        sf::Vector2f base = geom::hex_to_pixel(hex_coords[i], config::HEX_CELL_SIZE);
+        sf::Vector2f pos = base + sf::Vector2f(jitter_dist(rng), jitter_dist(rng));
+        all_islands[i]->posicion = pos;
+        all_islands[i]->radio = config::ISLAND_BASE_RADIUS;
+    }
+    
+    // La central siempre en el origen exacto (hub)
+    central->posicion = sf::Vector2f(0, 0);
+}
+
+void World::connect_hex_grid(float probability) 
+{
+    std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
+    
+    // Para cada isla, mirar sus 6 vecinos hex
+    for (int i = 0; i < (int)all_islands.size(); ++i) 
+    {
+        sf::Vector2i neighbors[6];
+        geom::hex_neighbors(hex_coords[i], neighbors);
+        
+        for (int k = 0; k < 6; ++k) 
+        {
+            // Buscar si el vecino está ocupado
+            for (int j = 0; j < (int)all_islands.size(); ++j) 
+            {
+                if (j == i) continue;
+                if (hex_coords[j] != neighbors[k]) continue;
+                
+                Island* a = all_islands[i];
+                Island* b = all_islands[j];
+                
+                // ¿Ya conectadas? (por el árbol o por otra dirección del bucle)
+                bool already = false;
+                for (const auto& con : a->vecinas) 
+                {
+                    if (con.destino == b) { already = true; break; }
+                }
+                if (already) break;
+                
+                // Probabilidad
+                if (dist01(rng) >= probability) break;
+                
+                // Validación geométrica (por seguridad, aunque en hex rara vez bloquea)
+                if (segment_is_blocked(a->posicion, b->posicion, a, b, all_islands, config::SHORTCUT_ISLAND_MARGIN))                     
+                {
+                    break;
+                }
+                
+                float d = distance_between(a, b);
+                
+                Conexion c1;
+                c1.destino = b;
+                c1.tipo = ConnectionType::CHAIN;
+                c1.longitud = d;
+                c1.estado_intacta = true;
+                a->add_neighbor(b, c1);
+                
+                Conexion c2;
+                c2.destino = a;
+                c2.tipo = ConnectionType::CHAIN;
+                c2.longitud = d;
+                c2.estado_intacta = true;
+                b->add_neighbor(a, c2);
+                
+                break;  // vecino encontrado y procesado
+            }
+        }
+    }
+    
+    // BFS de reconexión: si alguna isla quedó huérfana (jitter extremo + validación),
+    // la conectamos a la más cercana ya alcanzable.
+    Designar::DynArray<Island*> visitadas;
+    Designar::DynArray<Island*> cola;
+    cola.append(central);
+    int head = 0;
+    while (head < (int)cola.size()) 
+    {
+        Island* actual = cola[head++];
+        if (contains(visitadas, actual)) continue;
+        visitadas.append(actual);
+        for (const auto& con : actual->vecinas) 
+        {
+            if (!contains(visitadas, con.destino)) cola.append(con.destino);
+        }
+    }
+    
+    for (auto* isla : all_islands) 
+    {
+        if (contains(visitadas, isla)) continue;
+        
+        Island* nearest = nullptr;
+        float min_d = 1e9f;
+        for (auto* v : visitadas) 
+        {
+            float d = distance_between(v, isla);
+            if (d < min_d) { min_d = d; nearest = v; }
+        }
+        if (!nearest) continue;
+        
+        Conexion c1;
+        c1.destino = nearest;
+        c1.tipo = ConnectionType::CHAIN;
+        c1.longitud = min_d;
+        c1.estado_intacta = true;
+        isla->add_neighbor(nearest, c1);
+        
+        Conexion c2;
+        c2.destino = isla;
+        c2.tipo = ConnectionType::CHAIN;
+        c2.longitud = min_d;
+        c2.estado_intacta = true;
+        nearest->add_neighbor(isla, c2);
+        
+        visitadas.append(isla);
+    }
 }
 
 void World::travel_to(Island* target_island) 

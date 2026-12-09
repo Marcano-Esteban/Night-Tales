@@ -46,6 +46,11 @@ namespace config
 
     constexpr float TREE_LIANA_PROBABILITY = 0.30f;
 
+     // ========= HEX_GRID (Estrategia 4 del documento) =========
+    constexpr float HEX_CELL_SIZE = 150.0f;        // distancia entre centros de celdas hex
+    constexpr float HEX_JITTER = 0.15f;            // ±15% del cell_size (0 = sin jitter)
+    constexpr float HEX_CONNECTION_PROB = 0.8f;    // prob de conectar vecinos hex
+
     // ========= Hitboxes de props (multiplicador de TILE_SIZE) 
     // Ajustan el radio de colisión de cada prop. Afectan al círculo rojo (colisión)
     // y, sumado a PROP_INTERACTION_MARGIN, al azul (interacción).

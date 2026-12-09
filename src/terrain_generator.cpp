@@ -498,10 +498,10 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
         sprite.setPosition(prop->position);
         
         // Escalar para que ocupe un ancho proporcional al tile_size
-        float desired_width_tiles = 1.5f;
-        if (prop->type == PropType::BERRY_BUSH) desired_width_tiles = 0.9f;
-        else if (prop->type == PropType::STONE) desired_width_tiles = 0.5f;
-        else if (prop->type == PropType::LARGE_ROCK) desired_width_tiles = 1.2f;
+        float desired_width_tiles = config::PROP_TREE_WIDTH_TILES;
+        if (prop->type == PropType::BERRY_BUSH)      desired_width_tiles = config::PROP_BUSH_WIDTH_TILES;
+        else if (prop->type == PropType::STONE)      desired_width_tiles = config::PROP_STONE_WIDTH_TILES;
+        else if (prop->type == PropType::LARGE_ROCK) desired_width_tiles = config::PROP_LARGE_ROCK_WIDTH_TILES;
         
         float desired_width_px = tile_size * desired_width_tiles;
         float scale = desired_width_px / (float)rect.size.x;
@@ -510,7 +510,8 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
         // Si está DEPLETED: tinte marrón oscuro (sin frutos/hojas)
         if (prop->state == PropState::DEPLETED) 
         {
-            sprite.setColor(sf::Color(120, 100, 80));
+            if (prop->type == PropType::LARGE_ROCK) sprite.setColor(sf::Color(90, 90, 100));   // gris oscuro (roca agotada)      
+            else sprite.setColor(sf::Color(120, 100, 80));  // marrón (árboles sin frutos)
         }
         
         window.draw(sprite);

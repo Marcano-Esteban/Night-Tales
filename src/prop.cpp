@@ -13,7 +13,7 @@ const PropConfig& get_prop_config(PropType type)
         { 0.0f, 1, "piedra",        25.0f },  // STONE (no renovable)
         { 3.0f, 2, "piedra",       35.0f },  // LARGE_ROCK
         { 2.0f, 1, "mora",          15.0f },  // BERRY_BUSH
-    };
+    }; // "Radius" lo voy a dejar por que podria ser util mas adelante
     return configs[(int)type];
 }
 

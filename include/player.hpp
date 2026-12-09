@@ -6,6 +6,7 @@
 #include "inventory.hpp"
 #include "character.hpp"
 #include "sprite_sheet.hpp"
+#include "config.hpp"  
 
 enum class PlayerState { NORMAL, CLIMBING, AT_TOP, DESCENDING };
 
@@ -26,8 +27,8 @@ private:
     
     std::optional<sf::Sprite> sprite;  
     SpriteSheet* sprite_sheet = nullptr;
-    float sprite_scale = 0.2f;
-    float foot_offset = 0.95f;      // 95% del alto = pies
+    float sprite_scale = config::PLAYER_SPRITE_SCALE;
+    float foot_offset  = config::PLAYER_FOOT_OFFSET;
     
     // Animación
     std::string current_animation = "idle";

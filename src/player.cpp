@@ -10,8 +10,8 @@ player::player(float x, float y, CharacterType type, SpriteSheet* sheet) : posit
     const auto& def = get_character_def(type);
     
     speed = config::PLAYER_BASE_SPEED * def.speed_mult;
-    climb_duration_up = 1.5f / def.climb_speed_mult;
-    climb_duration_down = 1.5f / def.climb_speed_mult;
+    climb_duration_up = config::PLAYER_CLIMB_DURATION / def.climb_speed_mult;
+    climb_duration_down = config::PLAYER_CLIMB_DURATION / def.climb_speed_mult;
     
     stats.max_health = def.max_health;
     stats.health = def.max_health;
@@ -62,10 +62,10 @@ void player::update_animation(float dt)
     if (!sprite_sheet) return;
     
     // Velocidad de animación por tipo
-    float frame_duration = 0.15f;
+    float frame_duration = config::ANIM_IDLE_FRAME_DURATION;
     if (current_animation == "idle")      frame_duration = 0.20f;
-    else if (current_animation == "walk") frame_duration = 0.10f;
-    else if (current_animation == "run")  frame_duration = 0.07f;
+    else if (current_animation == "walk") frame_duration = config::ANIM_WALK_FRAME_DURATION;
+    else if (current_animation == "run")  frame_duration = config::ANIM_RUN_FRAME_DURATION;
     
     animation_timer += dt;
     if (animation_timer < frame_duration) return;
@@ -137,7 +137,7 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     if (state == PlayerState::AT_TOP) 
     {
         climb_timer += dt;
-        if (climb_timer >= 0.8f) 
+        if (climb_timer >= config::PLAYER_CLIMB_TOP_DURATION)  
         {
             if (climbing_target && climbing_target->state == PropState::AVAILABLE) 
             {

@@ -47,7 +47,7 @@ struct PropConfig
     float respawn_days;       // 0.0 = no renovable
     int harvest_amount;       // Cuánto recurso da
     const char* resource;     // "madera", "piedra", "baya"
-    float render_radius;
+    float render_radius;      // reservado para futuro (visual/debug)
 };
 
 const PropConfig& get_prop_config(PropType type);

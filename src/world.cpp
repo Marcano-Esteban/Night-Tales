@@ -108,9 +108,10 @@ void World::layout_parent_radial() // Layout alrededor del padre con jitter
     central->posicion = sf::Vector2f(0, 0);
     central->radio = config::ISLAND_BASE_RADIUS;
 
-    std::uniform_real_distribution<float> jitter_angle(-0.2f, 0.2f);
-    std::uniform_real_distribution<float> jitter_dist(0.85f, 1.15f);
+    std::uniform_real_distribution<float> jitter_angle(-config::RADIAL_JITTER_ANGLE, config::RADIAL_JITTER_ANGLE); 
+    std::uniform_real_distribution<float> jitter_dist(config::RADIAL_JITTER_DIST_MIN, config::RADIAL_JITTER_DIST_MAX);
 
+        
     std::function<void(Island*)> posicionar = [&](Island* isla) {
         int n = isla->hijas.size();
         if (n == 0) return;
@@ -119,7 +120,7 @@ void World::layout_parent_radial() // Layout alrededor del padre con jitter
         for (int i = 0; i < n; ++i) 
         {
             float angulo = i * paso + jitter_angle(rng);
-            float distancia = (300.0f + isla->profundidad * 100.0f) * jitter_dist(rng);
+            float distancia = (config::RADIAL_BASE_DISTANCE + isla->profundidad * config::RADIAL_DEPTH_GROWTH) * jitter_dist(rng);
 
             Island* hija = isla->hijas[i];
             hija->posicion = isla->posicion + sf::Vector2f(
@@ -139,10 +140,9 @@ void World::layout_center_radial()
     central->radio =config::ISLAND_BASE_RADIUS;
 
     // Radios base por profundidad
-    const float radio_base = 400.0f;
-    const float radio_crecimiento = 300.0f;
-
-    auto radio_de_profundidad = [&](int depth) {return radio_base + depth * radio_crecimiento;};
+    auto radio_de_profundidad = [&](int depth) {
+        return config::RADIAL_CENTER_BASE_DISTANCE + depth * config::RADIAL_CENTER_DEPTH_GROWTH;
+    };
         
     // Repartición recursiva del sector angular
     std::function<void(Island*, float, float)> posicionar = [&](Island* isla, float angulo_inicio, float angulo_fin) {
@@ -538,7 +538,7 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
 
             sf::Vector2f borde = isla->terrain.find_edge(dir.x, dir.y, TILE_SIZE);
             conexion.position = borde;
-            conexion.radius = 60.0f;
+            conexion.radius = config::PORTAL_RADIUS;
 
             sf::Vector2f borde_destino = conexion.destino->terrain.find_edge(-dir.x, -dir.y, TILE_SIZE);
             conexion.spawn_position = borde_destino + (dir * 100.0f);

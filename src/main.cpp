@@ -349,7 +349,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                 if (!error_message.empty()) m += "⚠ " + error_message + "\n\n";
                 m += "ENTER para continuar, ESC para volver";
                 menu_text.setString(m);
-                window.draw(menu_text);
+                // window.draw(menu_text);
             } 
             else if (state == AppState::LOAD_GAME_MENU) 
             {
@@ -425,9 +425,8 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                 hint.setPosition(sf::Vector2f(400, 650));
                 window.draw(hint);
             }
-            window.draw(menu_text);
+            if (state != AppState::CHARACTER_SELECT) window.draw(menu_text);
         }
-        
         window.display();
     }
     return 0;

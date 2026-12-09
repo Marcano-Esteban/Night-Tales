@@ -797,8 +797,8 @@ void Game::draw_inventory_hud(sf::RenderWindow& window)
     const float spacing = 8.0f;
     const int slot_count = slots.size();
     const float total_width = slot_count * slot_size + (slot_count - 1) * spacing;
-    const float start_x = (1280.0f - total_width) / 2.0f;
-    const float y = 720.0f - slot_size - 20.0f;
+    const float start_x = (config::WINDOW_WIDTH - total_width) / 2.0f;
+    const float y = config::WINDOW_HEIGHT - slot_size - 20.0f;
     
     for (int i = 0; i < slot_count; ++i) 
     {

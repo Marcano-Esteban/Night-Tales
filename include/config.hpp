@@ -34,6 +34,9 @@ namespace config
     constexpr float SHORTCUT_MAX_DISTANCE = 700.0f;
     constexpr float SHORTCUT_PROBABILITY = 0.35f;
 
+    // World - validación geométrica de conexiones
+    constexpr float SHORTCUT_ISLAND_MARGIN = 50.0f;  // buffer mínimo alrededor de islas
+
     // algo
     constexpr int TREE_NORMAL_FRAME_COUNT = 12;
     constexpr int TREE_MANGO_FRAME_COUNT = 9;

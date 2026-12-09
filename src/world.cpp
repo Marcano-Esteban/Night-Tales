@@ -4,6 +4,7 @@
 #include <algorithm> 
 #include "../include/world.hpp"
 #include "../include/config.hpp"
+#include "../include/geometry.hpp"  
 
 // ¿Está la isla en el arreglo?
 static bool contains(Designar::DynArray<Island*>& arr, Island* isla) 
@@ -18,6 +19,44 @@ static float distance_between(Island* a, Island* b)
     float dx = b->posicion.x - a->posicion.x;
     float dy = b->posicion.y - a->posicion.y;
     return std::sqrt(dx * dx + dy * dy);
+}
+
+// Devuelve true si el segmento a→b está bloqueado por otra cadena o isla.
+// Se excluyen las islas 'skip_a' y 'skip_b' (las del atajo en evaluación).
+static bool segment_is_blocked(sf::Vector2f a, sf::Vector2f b,Island* skip_a, Island* skip_b,                               
+                                Designar::DynArray<Island*>& all_islands, float island_margin)                              
+{
+    // 1. ¿Cruza alguna cadena existente?
+    for (auto* isla : all_islands) 
+    {
+        for (const auto& con : isla->vecinas) 
+        {
+            // Ignorar cadenas que involucren a las islas del atajo
+            if (isla == skip_a || isla == skip_b) continue;
+            if (con.destino == skip_a || con.destino == skip_b) continue;
+            
+            // Solo cadenas físicas (no portales)
+            if (con.tipo != ConnectionType::CHAIN) continue;
+            
+            if (geom::segments_intersect(a, b, isla->posicion, con.destino->posicion)) 
+            {
+                return true;
+            }
+        }
+    }
+    
+    // 2. ¿Atraviesa una isla intermedia?
+    for (auto* isla : all_islands) 
+    {
+        if (isla == skip_a || isla == skip_b) continue;
+        float d = geom::point_to_segment_distance(isla->posicion, a, b);
+        if (d < isla->radio + island_margin) 
+        {
+            return true;
+        }
+    }
+    
+    return false;
 }
 
 World::World() : central(nullptr), current(nullptr), next_island_id(0) {}
@@ -217,9 +256,54 @@ void World::connect_tree_only()
     }
 }
 
-void World::add_shortcuts(float max_distance, float probability) // TODO: paso 4
+void World::add_shortcuts(float max_distance, float probability) 
 {
-    // Vacío por ahora
+    std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
+    
+    for (int i = 0; i < all_islands.size(); ++i) 
+    {
+        for (int j = i + 1; j < all_islands.size(); ++j) 
+        {
+            Island* a = all_islands[i];
+            Island* b = all_islands[j];
+            
+            // ¿Ya están conectadas? (por árbol o por un atajo previo)
+            bool already = false;
+            for (const auto& con : a->vecinas) 
+            {
+                if (con.destino == b) { already = true; break; }
+            }
+            if (already) continue;
+            
+            // ¿Distancia aceptable?
+            float d = distance_between(a, b);
+            if (d > max_distance) continue;
+            
+            // ¿Probabilidad?
+            if (dist01(rng) >= probability) continue;
+            
+            // ¿Validación geométrica?
+            if (segment_is_blocked(a->posicion, b->posicion, a, b, all_islands, config::SHORTCUT_ISLAND_MARGIN))                       
+            {
+                continue;
+            }
+            
+            // Añadir conexión bidireccional
+            Conexion c1;
+            c1.destino = b;
+            c1.tipo = ConnectionType::CHAIN;
+            c1.longitud = d;
+            c1.estado_intacta = true;
+            a->add_neighbor(b, c1);
+            
+            Conexion c2;
+            c2.destino = a;
+            c2.tipo = ConnectionType::CHAIN;
+            c2.longitud = d;
+            c2.estado_intacta = true;
+            b->add_neighbor(a, c2);
+        }
+    }
 }
 
 void World::add_ring_connections(float probability) 
@@ -266,7 +350,10 @@ void World::add_ring_connections(float probability)
             float dy = b->posicion.y - a->posicion.y;
             float distance = std::sqrt(dx * dx + dy * dy);
 
-            // ✅ Añadir conexión bidireccional
+            // validación geométrica
+            if (segment_is_blocked(a->posicion, b->posicion, a, b, all_islands, config::SHORTCUT_ISLAND_MARGIN)) continue;
+
+            // Añadir conexión bidireccional
             Conexion c1;
             c1.destino = b;
             c1.tipo = ConnectionType::CHAIN;
@@ -289,14 +376,17 @@ void World::connect_proximity(float max_distance, float probability)
     std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
 
     // ============ 1. Conectar pares cercanos ============
-    for (int i = 0; i < all_islands.size(); ++i) {
-        for (int j = i + 1; j < all_islands.size(); ++j) {
+    for (int i = 0; i < all_islands.size(); ++i) 
+    {
+        for (int j = i + 1; j < all_islands.size(); ++j) 
+        {
             Island* a = all_islands[i];
             Island* b = all_islands[j];
 
             float d = distance_between(a, b);
             if (d > max_distance) continue;
             if (dist01(rng) >= probability) continue;
+            if (segment_is_blocked(a->posicion, b->posicion, a, b, all_islands, config::SHORTCUT_ISLAND_MARGIN)) continue;               
 
             Conexion c1;
             c1.destino = b;
@@ -371,7 +461,6 @@ void World::connect_proximity(float max_distance, float probability)
 
 void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle connection) 
 {
-     // Limpiar el mundo anterior
     for (auto* isla : all_islands) 
     {
         delete isla;
@@ -406,14 +495,14 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
             break;
         case ConnectionStyle::TREE_SHORTCUTS:
             connect_tree_only();
-            add_shortcuts(700.0f, 0.35f); 
+            add_shortcuts(config::SHORTCUT_MAX_DISTANCE, config::SHORTCUT_PROBABILITY); 
             break;
         case ConnectionStyle::RINGS:
             connect_tree_only();
-            add_ring_connections(0.4f); 
+            add_ring_connections(config::RING_CONNECTION_PROB); 
             break;
         case ConnectionStyle::PROXIMITY:
-            connect_proximity(600.0f, 0.5f); 
+            connect_proximity(config::PROXIMITY_MAX_DISTANCE, config::PROXIMITY_PROBABILITY); 
             break;
     }
 

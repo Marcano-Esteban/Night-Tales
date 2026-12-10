@@ -63,8 +63,7 @@ void player::update_animation(float dt)
     
     // Velocidad de animación por tipo
     float frame_duration = config::ANIM_IDLE_FRAME_DURATION;
-    if (current_animation == "idle")      frame_duration = 0.20f;
-    else if (current_animation == "walk") frame_duration = config::ANIM_WALK_FRAME_DURATION;
+    if (current_animation == "walk") frame_duration = config::ANIM_WALK_FRAME_DURATION;
     else if (current_animation == "run")  frame_duration = config::ANIM_RUN_FRAME_DURATION;
     
     animation_timer += dt;
@@ -157,7 +156,7 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
                     if (cfg.respawn_days > 0.0f) 
                     {
                         climbing_target->state = PropState::DEPLETED;
-                        climbing_target->respawn_at_playtime = playtime + cfg.respawn_days * 600.0f;
+                        climbing_target->respawn_at_playtime = playtime + cfg.respawn_days * config::DAY_DURATION_SECONDS;
                     } 
                     else 
                     {

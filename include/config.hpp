@@ -29,6 +29,13 @@ namespace config
     constexpr float MINIMAP_MAX_EXTENT_MIN = 500.0f;
 
     // ========================================================================
+    // 2b. Límites de entrada del usuario
+    // ========================================================================
+    constexpr int MAX_WORLD_NAME_LENGTH  = 30;   // más largo que esto rompe el .save
+    constexpr int MAX_PLAYER_NAME_LENGTH = 20; 
+    constexpr int MAX_SEED_LENGTH        = 9;   // unsigned int máx: 4294967295
+
+    // ========================================================================
     // 3. Jugador — movimiento y stats
     // ========================================================================
     constexpr float PLAYER_BASE_SPEED        = 200.0f;

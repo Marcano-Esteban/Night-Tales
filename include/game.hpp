@@ -10,6 +10,20 @@
 #include "save_manager.hpp"
 #include "sprite_sheet_manager.hpp"
 #include "crafting.hpp" 
+#include "difficulty.hpp"
+
+struct NewGameParams 
+{
+    std::string world_name;
+    std::string player_name = "Sonador";
+    unsigned int seed = 0;
+    LayoutStyle layout = LayoutStyle::CENTER_RADIAL;
+    ConnectionStyle connection = ConnectionStyle::RINGS;
+    CharacterType character = CharacterType::MANGA;
+    Difficulty difficulty = Difficulty::NORMAL;
+};
+
+
 
 class Game 
 {
@@ -58,6 +72,15 @@ private:
     ConnectionStyle current_connection = ConnectionStyle::TREE_SHORTCUTS;
 
     CharacterType current_character = CharacterType::MANGA;
+    std::string player_name = "Sonador";                    
+    Difficulty current_difficulty = Difficulty::NORMAL;  
+    
+    // === Fase 2: vidas y muerte ===
+    enum class DeathPhase { NONE, SHOWING, GAME_OVER };
+    int current_lives = 3;
+    DeathPhase death_phase = DeathPhase::NONE;
+    float death_timer = 0.0f;
+
     void draw_clock(sf::RenderWindow& window);
     
     sf::RenderTexture minimap_texture;
@@ -70,13 +93,14 @@ private:
 
     void draw_debug_overlays(sf::RenderWindow& window);
     void draw_crafting(sf::RenderWindow& window);
+    void draw_death_screen(sf::RenderWindow& window);
+    sf::Vector2f get_respawn_position();  
 
 public:
     Game();
     void init(sf::Font& f);
     
-    void start_new_game(const std::string& world_name, unsigned int seed, int player_count,
-                        LayoutStyle layout, ConnectionStyle connection, CharacterType character);
+    void start_new_game(const NewGameParams& params);
     void load_from_save(const GameSaveData& data);
     GameSaveData get_save_data() const;
     
@@ -107,4 +131,10 @@ public:
     sf::Vector2f get_player_position() const;
     const PlayerStats& get_stats() const;
     SpriteSheetManager& get_sprites() { return sprites; }
+    const std::string& get_player_name() const { return player_name; }
+    Difficulty get_difficulty() const { return current_difficulty; }
+    int get_current_lives() const { return current_lives; }
+    bool is_death_screen() const { return death_phase != DeathPhase::NONE; }
+    bool is_game_over() const { return death_phase == DeathPhase::GAME_OVER; }
+    void continue_after_death();
 };

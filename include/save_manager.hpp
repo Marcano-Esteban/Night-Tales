@@ -16,6 +16,7 @@ struct IslandSaveData
 struct GameSaveData 
 {
     std::string world_name;
+    std::string player_name = "Sonador"; 
     unsigned int seed = 0;
     int current_island_id = 0;
     float time_of_day = 0.25f;
@@ -27,6 +28,8 @@ struct GameSaveData
     int layout_style = 0;
     int connection_style = 0;
     int character_type = 0; 
+    int difficulty = 1;
+    int current_lives = 3; 
 };
 
 struct SaveSlotInfo 

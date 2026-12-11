@@ -7,6 +7,7 @@
 #include "../include/utilyties.hpp"
 #include "../include/character.hpp"
 #include "../include/config.hpp"
+#include "../include/difficulty.hpp"
 
 std::string layout_to_string(LayoutStyle l) 
 {
@@ -62,6 +63,11 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
     std::string seed_input;
     std::string error_message;
     bool typing_name = true;
+    std::string player_name_input;
+    Difficulty selected_difficulty = Difficulty::NORMAL;
+    int focused_field = 0;   // 0=mundo, 1=jugador, 2=dificultad, 3=semilla, 4=layout, 5=conexion, 6=iniciar
+    bool show_advanced = false;
+    NewGameParams pending_params;
     
     // Save actual
     std::string current_save_filename;
@@ -69,8 +75,28 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
     Designar::DynArray<SaveSlotInfo> load_saves_cache;
     sf::Clock clock;
 
-    LayoutStyle selected_layout = LayoutStyle::PARENT_RADIAL;
-    ConnectionStyle selected_connection = ConnectionStyle::TREE_SHORTCUTS;
+    LayoutStyle selected_layout = LayoutStyle::CENTER_RADIAL;
+    ConnectionStyle selected_connection = ConnectionStyle::RINGS;
+
+    auto is_field_visible = [&](int field) -> bool {
+        if (!show_advanced) 
+        {
+            return field == 0 || field == 1 || field == 2 || field == 6;
+        }
+        return true;
+    };
+    
+    auto move_focus = [&](int direction) {
+        int next = focused_field;
+        for (int i = 0; i < 7; ++i) 
+        {
+            next += direction;
+            if (next < 0) next = 6;
+            if (next > 6) next = 0;
+            if (is_field_visible(next)) break;
+        }
+        focused_field = next;
+    };
 
     while (window.isOpen()) 
     {
@@ -115,45 +141,35 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             {
                 if (const auto* textEvent = event->getIf<sf::Event::TextEntered>()) 
                 {
-                    if (textEvent->unicode == 8) 
-                    {
-                        if (typing_name && !world_name_input.empty()) world_name_input.pop_back();
-                        else if (!typing_name && !seed_input.empty()) seed_input.pop_back();
+                    if (textEvent->unicode == 8) // Backspace
+                    {  
+                        if (focused_field == 0 && !world_name_input.empty()) world_name_input.pop_back();    
+                        else if (focused_field == 1 && !player_name_input.empty())  player_name_input.pop_back(); 
+                        else if (focused_field == 3 && !seed_input.empty())  seed_input.pop_back();
+                           
                         error_message = "";
-                    } 
-                    else if (textEvent->unicode == 13) 
-                    {
-                        if (typing_name) 
-                        {
-                            if (world_name_input.empty()) 
-                            {
-                                error_message = "El nombre no puede estar vacio";
-                            } 
-                            else if (save_mgr.world_name_exists(world_name_input)) 
-                            {
-                                error_message = "Ya existe un mundo con ese nombre";
-                            } 
-                            else 
-                            {
-                                typing_name = false;
-                                error_message = "";
-                            }
-                        } 
-                        else 
-                        {
-                            current_save_filename = SaveManager::sanitize_name(world_name_input); // Sanitizar nombre y guardar
-
-                            char_select_index = 0;
-                            state = AppState::CHARACTER_SELECT;
-                        }
-                    } 
+                    }
                     else if (textEvent->unicode >= 32 && textEvent->unicode < 128) 
                     {
-                        if (typing_name) world_name_input += (char)textEvent->unicode;
-                        else if (isdigit(textEvent->unicode)) seed_input += (char)textEvent->unicode;
+                        char c = (char)textEvent->unicode;
+                        
+                        // === LÍMITES DE CARACTERES ===
+                        if (focused_field == 0 && (int)world_name_input.size() < config::MAX_WORLD_NAME_LENGTH)   
+                        {
+                            world_name_input += c;
+                        }
+                        else if (focused_field == 1 && (int)player_name_input.size() < config::MAX_PLAYER_NAME_LENGTH)  
+                        {
+                            player_name_input += c;
+                        }
+                        else if (focused_field == 3 && isdigit(c) && (int)seed_input.size() < config::MAX_SEED_LENGTH)        
+                        {
+                            seed_input += c;
+                        }
                         error_message = "";
                     }
                 }
+                
                 if (const auto* key = event->getIf<sf::Event::KeyPressed>()) 
                 {
                     if (key->code == sf::Keyboard::Key::Escape) 
@@ -161,19 +177,115 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         state = AppState::MAIN_MENU;
                         selected_option = 0;
                     }
-                    // Ciclar layouts (3 opciones)
-                    if (key->code == sf::Keyboard::Key::L) 
+                    else if (key->code == sf::Keyboard::Key::Up)  move_focus(-1); 
+                    else if (key->code == sf::Keyboard::Key::Down)  move_focus(1);
+                    else if (key->code == sf::Keyboard::Key::Left) 
                     {
-                        int l = (int)selected_layout;
-                        l = (l + 1) % 4;
-                        selected_layout = (LayoutStyle)l;
+                        // Left: ciclar valor del campo (solo en campos de selección)
+                        if (focused_field == 2) 
+                        {
+                            int d = ((int)selected_difficulty + 2) % 3;
+                            selected_difficulty = (Difficulty)d;
+                        } 
+                        else if (focused_field == 4) 
+                        {
+                            int l = ((int)selected_layout + 3) % 4;
+                            selected_layout = (LayoutStyle)l;
+                        } 
+                        else if (focused_field == 5) 
+                        {
+                            int c = ((int)selected_connection + 3) % 4;
+                            selected_connection = (ConnectionStyle)c;
+                        }
                     }
-                    // Ciclar conexiones (4 opciones)
-                    if (key->code == sf::Keyboard::Key::C) 
+                    else if (key->code == sf::Keyboard::Key::Right) {
+                        // Right: ciclar valor del campo (solo en campos de selección)
+                        if (focused_field == 2) 
+                        {
+                            int d = ((int)selected_difficulty + 1) % 3;
+                            selected_difficulty = (Difficulty)d;
+                        } 
+                        else if (focused_field == 4) 
+                        {
+                            int l = ((int)selected_layout + 1) % 4;
+                            selected_layout = (LayoutStyle)l;
+                        } 
+                        else if (focused_field == 5) 
+                        {
+                            int c = ((int)selected_connection + 1) % 4;
+                            selected_connection = (ConnectionStyle)c;
+                        }
+                    }
+                    else if (key->code == sf::Keyboard::Key::F) 
                     {
-                        int c = (int)selected_connection;
-                        c = (c + 1) % 4;
-                        selected_connection = (ConnectionStyle)c;
+                        show_advanced = !show_advanced;
+                        if (!is_field_visible(focused_field)) focused_field = 0;
+                          
+                    }
+                    else if (key->code == sf::Keyboard::Key::Enter) 
+                    {
+                        // Enter = "aceptar / confirmar"
+                        if (focused_field == 6) 
+                        {
+                            // Botón Iniciar juego → validar y pasar a selección de personaje
+                            if (world_name_input.empty()) 
+                            {
+                                error_message = "El nombre del mundo no puede estar vacio";
+                            } 
+                            else if (save_mgr.world_name_exists(world_name_input)) 
+                            {
+                                error_message = "Ya existe un mundo con ese nombre";
+                            } 
+                            else if (!seed_input.empty() && seed_input.size() > 0) 
+                            {
+                                // Verificar que la semilla es parseable (defensa extra)
+                                try 
+                                {
+                                    unsigned long test = std::stoul(seed_input);
+                                    if (test > 4294967295UL) 
+                                    {
+                                        error_message = "La semilla es demasiado grande";
+                                    } 
+                                    else 
+                                    {
+                                        pending_params.world_name = world_name_input;
+                                        pending_params.player_name = player_name_input.empty() ? "Sonador" : player_name_input;
+                                        pending_params.seed = (unsigned int)test;
+                                        pending_params.layout = selected_layout;
+                                        pending_params.connection = selected_connection;
+                                        pending_params.difficulty = selected_difficulty;
+                                        
+                                        current_save_filename = SaveManager::sanitize_name(world_name_input);
+                                        char_select_index = 0;
+                                        state = AppState::CHARACTER_SELECT;
+                                    }
+                                } 
+                                catch (...) 
+                                {
+                                    error_message = "Semilla invalida";
+                                }
+                            } 
+                            else 
+                            {
+                                // Sin semilla → aleatoria
+                                pending_params.world_name = world_name_input;
+                                pending_params.player_name = player_name_input.empty() ? "Sonador" : player_name_input;
+                                pending_params.seed = (unsigned int)std::time(nullptr);
+                                pending_params.layout = selected_layout;
+                                pending_params.connection = selected_connection;
+                                pending_params.difficulty = selected_difficulty;
+                                
+                                current_save_filename = SaveManager::sanitize_name(world_name_input);
+                                char_select_index = 0;
+                                state = AppState::CHARACTER_SELECT;
+                            }
+                        } 
+                        else 
+                        {
+                            // En campo de texto o de selección → mover al siguiente
+                            // (los textos se editan en vivo con las teclas normales)
+                            move_focus(1);
+                        }
                     }
                 }
             }
@@ -220,6 +332,24 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             {
                 if (const auto* key = event->getIf<sf::Event::KeyPressed>()) 
                 {
+                    // === Pantalla de muerte ===
+                    if (game.is_death_screen())
+                    {
+                        if (key->code == sf::Keyboard::Key::E) 
+                        {
+                            if (game.is_game_over()) 
+                            {
+                                state = AppState::MAIN_MENU;
+                                selected_option = 0;
+                            } 
+                            else 
+                            {
+                                game.continue_after_death();
+                            }
+                        }
+                        continue;   // Ignorar todo lo demás
+                    }
+
                     if (game.is_crafting_open())
                     {
                         if (key->code == sf::Keyboard::Key::Up)    game.craft_navigate(-1);
@@ -274,14 +404,14 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                 {
                     if (key->code == sf::Keyboard::Key::Left) char_select_index = 0;
                     if (key->code == sf::Keyboard::Key::Right) char_select_index = 1;
-                    if (key->code == sf::Keyboard::Key::Escape) state = AppState::NEW_GAME_MENU;
+                    if (key->code == sf::Keyboard::Key::Escape) 
+                    {
+                        state = AppState::NEW_GAME_MENU;
+                    }
                     if (key->code == sf::Keyboard::Key::Enter) 
                     {
-                        CharacterType chosen = (CharacterType)char_select_index;
-                        unsigned int final_seed = seed_input.empty() ? (unsigned int)std::time(nullptr) : std::stoul(seed_input);
-                       
-                        game.start_new_game(world_name_input, final_seed, 1, selected_layout, selected_connection, chosen);
-   
+                        pending_params.character = (CharacterType)char_select_index;
+                        game.start_new_game(pending_params);
                         save_mgr.save_game(current_save_filename, game.get_save_data());
                         state = AppState::PLAYING;
                     }
@@ -335,22 +465,61 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             else if (state == AppState::NEW_GAME_MENU) 
             {
                 std::string m = "=== NUEVA PARTIDA ===\n\n";
-                m += "Nombre: " + world_name_input + (typing_name ? "_" : "") + "\n\n";
-                m += "Semilla: " + seed_input + (!typing_name ? "_" : "") + "\n\n";
-                m += "Layout [L]: " + layout_to_string(selected_layout) + "\n";
-                if (selected_layout == LayoutStyle::HEX_GRID) 
+                
+                // Nombre del mundo
+                m += (focused_field == 0 ? "> " : "  ");
+                m += "Nombre del mundo:   " + world_name_input + (focused_field == 0 ? "_" : "") + "\n";
+                
+                // Nombre del jugador
+                m += (focused_field == 1 ? "> " : "  ");
+                std::string disp_player = player_name_input.empty() ? "(Sonador)" : player_name_input;
+                m += "Nombre del jugador: " + disp_player + (focused_field == 1 ? "_" : "") + "\n";
+                
+                // Dificultad
+                m += (focused_field == 2 ? "> " : "  ");
+                const auto& diff_cfg = get_difficulty_config(selected_difficulty);
+                m += "Dificultad: " + std::string(diff_cfg.name) 
+                    + " (" + std::to_string(diff_cfg.lives) + " vidas)";
+                if (focused_field == 2) m += "   [< >]";
+                m += "\n\n";
+                
+                // Opciones avanzadas
+                if (show_advanced) 
                 {
-                    m += "Conexion: Rejilla automatica (forzada)\n\n";
-                } 
-                else 
-                {
-                    m += "Conexion [C]: " + connection_to_string(selected_connection) + "\n\n";
+                    m += "--- Opciones avanzadas ---\n\n";
+                    
+                    m += (focused_field == 3 ? "> " : "  ");
+                    m += "Semilla (vacio=random): " + seed_input + (focused_field == 3 ? "_" : "") + "\n";
+                    
+                    m += (focused_field == 4 ? "> " : "  ");
+                    m += "Layout:   " + layout_to_string(selected_layout);
+                    if (focused_field == 4) m += "   [< >]";
+                    m += "\n";
+                    
+                    m += (focused_field == 5 ? "> " : "  ");
+                    if (selected_layout == LayoutStyle::HEX_GRID) 
+                    {
+                        m += "Conexion: Rejilla automatica (forzada)";
+                    } 
+                    else 
+                    {
+                        m += "Conexion: " + connection_to_string(selected_connection);
+                        if (focused_field == 5) m += "   [< >]";
+                    }
+                    m += "\n\n";
                 }
-                if (!error_message.empty()) m += "⚠ " + error_message + "\n\n";
-                m += "ENTER para continuar, ESC para volver";
+                
+                // Botón iniciar
+                m += (focused_field == 6 ? "> [ Iniciar juego ]\n" : "  [ Iniciar juego ]\n");
+                
+                // Error
+                if (!error_message.empty()) m += "\n⚠ " + error_message + "\n";
+                
+                // Footer
+                m += "\n[F] " + std::string(show_advanced ? "menos" : "mas") + " opciones   [ESC] volver   [ENTER] confirmar";
+                   
                 menu_text.setString(m);
-                // window.draw(menu_text);
-            } 
+            }
             else if (state == AppState::LOAD_GAME_MENU) 
             {
                 std::string m = "=== CARGAR PARTIDA ===\n\n";

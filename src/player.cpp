@@ -189,7 +189,7 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     }
     
     // ===== ESTADO NORMAL =====
-    stats.hunger = std::max(0.0f, stats.hunger - hunger_decay_per_second * dt);
+    stats.hunger = std::max(0.0f, stats.hunger - hunger_decay_per_second * hunger_mult * dt);
     if (stats.hunger <= 0.0f) 
     {
         stats.health = std::max(0.0f, stats.health - 1.0f * dt);
@@ -301,6 +301,23 @@ bool player::eat_first_food()
         return true;
     }
     return false;
+}
+
+void player::respawn(sf::Vector2f pos, float stat_pct) 
+{
+    position = pos;
+    stats.health = stats.max_health * stat_pct;
+    stats.hunger = stats.max_hunger * stat_pct;
+    stats.sanity = stats.max_sanity * stat_pct;
+    inventory.clear();
+    state = PlayerState::NORMAL;
+    climbing_target = nullptr;
+    set_animation("idle");
+    if (sprite) 
+    {
+        sprite->setColor(sf::Color::White);
+        sprite->setPosition(position);
+    }
 }
 
 void player::set_position(sf::Vector2f new_pos) 

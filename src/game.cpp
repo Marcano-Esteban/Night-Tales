@@ -59,25 +59,24 @@ void Game::setup_player(sf::Vector2f spawn)
     players.append(player(spawn.x, spawn.y, current_character, char_sheet));
 }
 
-void Game::start_new_game(const std::string& world_name, unsigned int seed, int player_count,
-                        LayoutStyle layout, ConnectionStyle connection, CharacterType character)
+void Game::start_new_game(const NewGameParams& params) 
 {
     current_island = nullptr;
-    current_world_name = world_name;
-    current_seed = seed;
-    current_layout = layout;
-    current_connection = connection;
-    current_character = character;
+    current_world_name = params.world_name;
+    player_name = params.player_name;
+    current_seed = params.seed;
+    current_layout = params.layout;
+    current_connection = params.connection;
+    current_character = params.character;
+    current_difficulty = params.difficulty;
     
-    world.create_world(seed, layout, connection);
+    world.create_world(params.seed, params.layout, params.connection);
     
-    // Helper: asignar sheets
     attach_sheets_to_world();
     
     current_island = world.get_current_island();
     current_island->explorada = true;
     
-    // Helper: crear jugador
     sf::Vector2f spawn = current_island->terrain.find_spawn_point(config::TILE_SIZE);
     setup_player(spawn);
     
@@ -87,6 +86,16 @@ void Game::start_new_game(const std::string& world_name, unsigned int seed, int 
     playtime = 0.0f;
     is_transitioning = false;
     show_big_map = false;
+
+    const auto& diff = get_difficulty_config(current_difficulty);
+    current_lives = diff.lives;
+    death_phase = DeathPhase::NONE;
+    death_timer = 0.0f;
+    
+    if (player* p = get_primary_player()) 
+    {
+        p->set_stat_multipliers(diff.hunger_mult, diff.sanity_mult);
+    }
 }
 
 void Game::load_from_save(const GameSaveData& data) 
@@ -97,6 +106,8 @@ void Game::load_from_save(const GameSaveData& data)
     current_layout = (LayoutStyle)data.layout_style;
     current_connection = (ConnectionStyle)data.connection_style;
     current_character = (CharacterType)data.character_type;
+    player_name = data.player_name;                              // ← NUEVO
+    current_difficulty = (Difficulty)data.difficulty;    
     
     world.create_world(data.seed, current_layout, current_connection);
     
@@ -154,12 +165,23 @@ void Game::load_from_save(const GameSaveData& data)
     playtime = data.playtime_seconds;
     is_transitioning = false;
     show_big_map = false;
+
+    const auto& diff = get_difficulty_config(current_difficulty);
+    current_lives = data.current_lives;
+    death_phase = (current_lives <= 0) ? DeathPhase::GAME_OVER : DeathPhase::NONE;
+    death_timer = 0.0f;
+    
+    if (player* p = get_primary_player()) 
+    {
+        p->set_stat_multipliers(diff.hunger_mult, diff.sanity_mult);
+    }
 }
 
 GameSaveData Game::get_save_data() const 
 {
     GameSaveData data;
     data.world_name = current_world_name;
+    data.player_name = player_name;
     data.seed = current_seed;
     data.layout_style = (int)current_layout;
     data.connection_style = (int)current_connection;   
@@ -169,6 +191,8 @@ GameSaveData Game::get_save_data() const
     data.last_played = std::time(nullptr);
     data.player_position = get_player_position();   
     data.character_type = (int)current_character;
+    data.difficulty = (int)current_difficulty;  
+    data.current_lives = current_lives;
     
     for (auto* isla : world.get_all_islands()) 
     {
@@ -212,6 +236,12 @@ void Game::update(float dt)
 {
     const player* p = get_primary_player();
     if (!p) return; 
+
+    if (death_phase != DeathPhase::NONE) 
+    {
+        death_timer += dt;
+        return;   // mundo congelado
+    }
     
     if (is_transitioning) 
     {
@@ -254,7 +284,17 @@ void Game::update(float dt)
     {
         p.update(dt, playtime, current_island->terrain.get_height_map(), config::TILE_SIZE, current_island->props);
     }
-    
+
+    // Detección de muerte
+    if (player* p2 = get_primary_player()) 
+    {
+        if (p2->is_dead() && death_phase == DeathPhase::NONE) 
+        {
+            current_lives--;
+            death_phase = DeathPhase::SHOWING;
+            death_timer = 0.0f;
+        }
+    }
     
     camera.setCenter(get_player_position());   
     camera.setSize(sf::Vector2f(config::WINDOW_WIDTH * zoom, config::WINDOW_HEIGHT * zoom));
@@ -263,6 +303,11 @@ void Game::update(float dt)
 void Game::draw(sf::RenderWindow& window) 
 {
     if (!get_primary_player()) return;
+    if (death_phase != DeathPhase::NONE) 
+    {
+        draw_death_screen(window);
+        return;
+    }
     window.clear(sf::Color(135, 206, 235));
     
     window.setView(camera);
@@ -784,6 +829,16 @@ void Game::draw_stats_hud(sf::RenderWindow& window)
     draw_bar(20, stats.health, stats.max_health, sf::Color(50, 0, 0), sf::Color(200, 30, 30));
     draw_bar(50, stats.hunger, stats.max_hunger, sf::Color(50, 30, 0), sf::Color(255, 140, 0));
     draw_bar(80, stats.sanity, stats.max_sanity, sf::Color(30, 0, 50), sf::Color(160, 50, 200));
+    // Vidas
+    const auto& diff = get_difficulty_config(current_difficulty);
+    int max_lives = diff.lives;
+    std::string lives_text = "Vidas: " + std::to_string(current_lives) + "/" + std::to_string(max_lives);
+    sf::Text lives_label(*font, lives_text, 16);
+    lives_label.setFillColor(sf::Color::White);
+    lives_label.setOutlineColor(sf::Color::Black);
+    lives_label.setOutlineThickness(2.0f);
+    lives_label.setPosition(sf::Vector2f(20, 110));
+    window.draw(lives_label);
 }
 
 void Game::draw_inventory_hud(sf::RenderWindow& window) 
@@ -989,6 +1044,84 @@ void Game::draw_crafting(sf::RenderWindow& window)
     window.draw(footer);
 }
 
+void Game::continue_after_death() 
+{
+    if (death_phase != DeathPhase::SHOWING) return;
+    
+    if (current_lives > 0) 
+    {
+        // Respawn
+        player* p = get_primary_player();
+        if (p) 
+        {
+            const auto& diff = get_difficulty_config(current_difficulty);
+            p->respawn(get_respawn_position(), diff.respawn_stat_pct);
+            camera.setCenter(p->get_position());
+        }
+        death_phase = DeathPhase::NONE;
+        death_timer = 0.0f;
+    } 
+    else 
+    {
+        // Game Over (permanente hasta volver al menú)
+        death_phase = DeathPhase::GAME_OVER;
+        death_timer = 0.0f;
+    }
+}
+
+sf::Vector2f Game::get_respawn_position() 
+{
+    Island* central = world.get_central_island();
+    if (!central) return sf::Vector2f(0, 0);
+    
+    if (current_island != central) 
+    {
+        world.travel_to(central);
+        current_island = central;
+        current_island->explorada = true;
+    }
+    return central->terrain.find_spawn_point(config::TILE_SIZE);
+}
+
+void Game::draw_death_screen(sf::RenderWindow& window) 
+{
+    window.setView(window.getDefaultView());
+    
+    // Fondo negro con fade in rápido
+    float alpha = std::min(255.0f, death_timer * 500.0f);
+    sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
+    overlay.setFillColor(sf::Color(0, 0, 0, (std::uint8_t)alpha));
+    window.draw(overlay);
+    
+    if (death_timer < 0.4f) return;
+    
+    std::string text;
+    sf::Color title_color = sf::Color::White;
+    
+    if (death_phase == DeathPhase::SHOWING) 
+    {
+        text = "Has caido...\n\n";
+        text += "Vidas restantes: " + std::to_string(current_lives) + "\n\n";
+        text += "[E] para continuar";
+    } 
+    else 
+    {
+        text = "Has sido consumido por la pesadilla...\n\n";
+        text += "Fin de la partida\n\n";
+        text += "[E] para volver al menu";
+        title_color = sf::Color(200, 50, 50);
+    }
+    
+    sf::Text title(*font, text, 28);
+    title.setFillColor(title_color);
+    title.setOutlineColor(sf::Color::Black);
+    title.setOutlineThickness(2.0f);
+    sf::FloatRect b = title.getLocalBounds();
+    title.setOrigin(sf::Vector2f(b.size.x / 2.0f, b.size.y / 2.0f));
+    title.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f));
+    window.draw(title);
+}
+
 void Game::toggle_crafting() 
 {
     if (is_transitioning) return;
@@ -1028,6 +1161,7 @@ void Game::handle_eat()
 
 void Game::draw_hud(sf::RenderWindow& window) 
 {
+    if (death_phase != DeathPhase::NONE) return;
     window.setView(window.getDefaultView());
     draw_stats_hud(window);
     draw_inventory_hud(window);

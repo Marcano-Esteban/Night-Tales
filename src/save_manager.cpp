@@ -97,6 +97,7 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
 
     file << "[WORLD]\n";
     file << "name=" << data.world_name << "\n";
+    file << "player_name=" << data.player_name << "\n"; 
     file << "seed=" << data.seed << "\n";
     file << "layout=" << data.layout_style << "\n";           
     file << "connection=" << data.connection_style << "\n";
@@ -105,6 +106,8 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "playtime=" << data.playtime_seconds << "\n";
     file << "last_played=" << data.last_played << "\n";
     file << "character=" << data.character_type << "\n";
+    file << "difficulty=" << data.difficulty << "\n";
+    file << "current_lives=" << data.current_lives << "\n"; 
 
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
@@ -142,6 +145,7 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
     while (std::getline(file, line)) 
     {
         if (line.find("name=") == 0) out.world_name = line.substr(5);
+        if (line.find("player_name=") == 0) out.player_name = line.substr(12);  
         if (line.find("seed=") == 0) out.seed = std::stoul(line.substr(5));
         if (line.find("layout=") == 0) out.layout_style = std::stoi(line.substr(7));
         if (line.find("connection=") == 0) out.connection_style = std::stoi(line.substr(11)); 
@@ -151,6 +155,8 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("pos_x=") == 0) out.player_position.x = std::stof(line.substr(6));
         if (line.find("pos_y=") == 0) out.player_position.y = std::stof(line.substr(6));
         if (line.find("character=") == 0) out.character_type = std::stoi(line.substr(10));
+        if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
+        if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
 
         if (line.find("island=") == 0) 
         {

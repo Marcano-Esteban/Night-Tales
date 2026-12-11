@@ -41,6 +41,8 @@ private:
 
     PlayerStats stats;
     float hunger_decay_per_second = 0.3f;
+    float hunger_mult = 1.0f;    //  multiplicador de dificultad
+    float sanity_mult = 1.0f;    // multiplicador de dificultad (reservado)
 
     Inventory inventory;
     PlayerState state = PlayerState::NORMAL;
@@ -84,4 +86,11 @@ public:
     bool is_input_blocked() const { return input_blocked; }
     
     UniqueAbility get_unique_ability() const;
+    void set_stat_multipliers(float hunger, float sanity) 
+    {
+        hunger_mult = hunger;
+        sanity_mult = sanity;
+    }
+    bool is_dead() const { return stats.health <= 0.0f; }
+    void respawn(sf::Vector2f pos, float stat_pct);
 };

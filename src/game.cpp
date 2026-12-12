@@ -69,7 +69,8 @@ void Game::start_new_game(const NewGameParams& params)
     current_connection = params.connection;
     current_character = params.character;
     current_difficulty = params.difficulty;
-    
+    current_story_enabled = params.story_enabled;
+
     world.create_world(params.seed, params.layout, params.connection);
     
     attach_sheets_to_world();
@@ -106,8 +107,9 @@ void Game::load_from_save(const GameSaveData& data)
     current_layout = (LayoutStyle)data.layout_style;
     current_connection = (ConnectionStyle)data.connection_style;
     current_character = (CharacterType)data.character_type;
-    player_name = data.player_name;                              // ← NUEVO
-    current_difficulty = (Difficulty)data.difficulty;    
+    player_name = data.player_name;                       
+    current_difficulty = (Difficulty)data.difficulty;   
+    current_story_enabled = data.story_enabled; 
     
     world.create_world(data.seed, current_layout, current_connection);
     
@@ -193,6 +195,7 @@ GameSaveData Game::get_save_data() const
     data.character_type = (int)current_character;
     data.difficulty = (int)current_difficulty;  
     data.current_lives = current_lives;
+    data.story_enabled = current_story_enabled;
     
     for (auto* isla : world.get_all_islands()) 
     {

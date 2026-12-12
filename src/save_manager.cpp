@@ -108,6 +108,7 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "character=" << data.character_type << "\n";
     file << "difficulty=" << data.difficulty << "\n";
     file << "current_lives=" << data.current_lives << "\n"; 
+    file << "story_enabled=" << (data.story_enabled ? "1" : "0") << "\n"; 
 
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
@@ -157,6 +158,7 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("character=") == 0) out.character_type = std::stoi(line.substr(10));
         if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
         if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
+        if (line.find("story_enabled=") == 0) out.story_enabled = (line.substr(14) == "1");
 
         if (line.find("island=") == 0) 
         {

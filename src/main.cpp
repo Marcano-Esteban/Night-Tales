@@ -65,6 +65,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
     bool typing_name = true;
     std::string player_name_input;
     Difficulty selected_difficulty = Difficulty::NORMAL;
+    bool selected_story_enabled = true; 
     int focused_field = 0;   // 0=mundo, 1=jugador, 2=dificultad, 3=semilla, 4=layout, 5=conexion, 6=iniciar
     bool show_advanced = false;
     NewGameParams pending_params;
@@ -78,21 +79,22 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
     LayoutStyle selected_layout = LayoutStyle::CENTER_RADIAL;
     ConnectionStyle selected_connection = ConnectionStyle::RINGS;
 
-    auto is_field_visible = [&](int field) -> bool {
+        auto is_field_visible = [&](int field) -> bool {
         if (!show_advanced) 
         {
-            return field == 0 || field == 1 || field == 2 || field == 6;
+            // Vista simple: mundo (0), jugador (1), dificultad (2), iniciar (7)
+            return field == 0 || field == 1 || field == 2 || field == 7;
         }
-        return true;
+        return true;   // Vista avanzada: todos los campos 0-7
     };
     
     auto move_focus = [&](int direction) {
         int next = focused_field;
-        for (int i = 0; i < 7; ++i) 
+        for (int i = 0; i < 8; ++i) 
         {
             next += direction;
-            if (next < 0) next = 6;
-            if (next > 6) next = 0;
+            if (next < 0) next = 7;
+            if (next > 7) next = 0;
             if (is_field_visible(next)) break;
         }
         focused_field = next;
@@ -225,7 +227,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     else if (key->code == sf::Keyboard::Key::Enter) 
                     {
                         // Enter = "aceptar / confirmar"
-                        if (focused_field == 6) 
+                        if (focused_field == 7) 
                         {
                             // Botón Iniciar juego → validar y pasar a selección de personaje
                             if (world_name_input.empty()) 
@@ -254,6 +256,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                                         pending_params.layout = selected_layout;
                                         pending_params.connection = selected_connection;
                                         pending_params.difficulty = selected_difficulty;
+                                        pending_params.story_enabled = selected_story_enabled; 
                                         
                                         current_save_filename = SaveManager::sanitize_name(world_name_input);
                                         char_select_index = 0;
@@ -274,12 +277,18 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                                 pending_params.layout = selected_layout;
                                 pending_params.connection = selected_connection;
                                 pending_params.difficulty = selected_difficulty;
+                                pending_params.story_enabled = selected_story_enabled; 
                                 
                                 current_save_filename = SaveManager::sanitize_name(world_name_input);
                                 char_select_index = 0;
                                 state = AppState::CHARACTER_SELECT;
                             }
-                        } 
+                        }
+                        else if (focused_field == 6) 
+                        {
+                            // Toggle historia ON/OFF
+                            selected_story_enabled = !selected_story_enabled;
+                        }
                         else 
                         {
                             // En campo de texto o de selección → mover al siguiente
@@ -478,8 +487,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                 // Dificultad
                 m += (focused_field == 2 ? "> " : "  ");
                 const auto& diff_cfg = get_difficulty_config(selected_difficulty);
-                m += "Dificultad: " + std::string(diff_cfg.name) 
-                    + " (" + std::to_string(diff_cfg.lives) + " vidas)";
+                m += "Dificultad: " + std::string(diff_cfg.name) + " (" + std::to_string(diff_cfg.lives) + " vidas)";
                 if (focused_field == 2) m += "   [< >]";
                 m += "\n\n";
                 
@@ -497,8 +505,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     m += "\n";
                     
                     m += (focused_field == 5 ? "> " : "  ");
-                    if (selected_layout == LayoutStyle::HEX_GRID) 
-                    {
+                    if (selected_layout == LayoutStyle::HEX_GRID) {
                         m += "Conexion: Rejilla automatica (forzada)";
                     } 
                     else 
@@ -506,18 +513,23 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         m += "Conexion: " + connection_to_string(selected_connection);
                         if (focused_field == 5) m += "   [< >]";
                     }
+                    m += "\n";
+                    
+                    m += (focused_field == 6 ? "> " : "  ");
+                    m += std::string("Historia: ") + (selected_story_enabled ? "ON" : "OFF");
+                    if (focused_field == 6) m += "   [ENTER para cambiar]";
                     m += "\n\n";
                 }
                 
-                // Botón iniciar
-                m += (focused_field == 6 ? "> [ Iniciar juego ]\n" : "  [ Iniciar juego ]\n");
+                // Botón iniciar (campo 7)
+                m += (focused_field == 7 ? "> [ Iniciar juego ]\n" : "  [ Iniciar juego ]\n");
                 
                 // Error
                 if (!error_message.empty()) m += "\n⚠ " + error_message + "\n";
                 
                 // Footer
                 m += "\n[F] " + std::string(show_advanced ? "menos" : "mas") + " opciones   [ESC] volver   [ENTER] confirmar";
-                   
+
                 menu_text.setString(m);
             }
             else if (state == AppState::LOAD_GAME_MENU) 

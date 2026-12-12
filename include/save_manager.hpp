@@ -30,6 +30,7 @@ struct GameSaveData
     int character_type = 0; 
     int difficulty = 1;
     int current_lives = 3; 
+    bool story_enabled = true;
 };
 
 struct SaveSlotInfo 

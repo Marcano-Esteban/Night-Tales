@@ -21,6 +21,7 @@ struct NewGameParams
     ConnectionStyle connection = ConnectionStyle::RINGS;
     CharacterType character = CharacterType::MANGA;
     Difficulty difficulty = Difficulty::NORMAL;
+    bool story_enabled = true; 
 };
 
 
@@ -73,7 +74,8 @@ private:
 
     CharacterType current_character = CharacterType::MANGA;
     std::string player_name = "Sonador";                    
-    Difficulty current_difficulty = Difficulty::NORMAL;  
+    Difficulty current_difficulty = Difficulty::NORMAL;
+    bool current_story_enabled = true;  
     
     // === Fase 2: vidas y muerte ===
     enum class DeathPhase { NONE, SHOWING, GAME_OVER };
@@ -124,6 +126,7 @@ public:
     void craft_confirm();
     CraftingManager& get_crafting() { return crafting; }
     
+    bool is_story_enabled() const { return current_story_enabled; }
     float get_time_of_day() const { return time_of_day; }
     unsigned int get_seed() const { return current_seed; }
     std::string get_world_name() const { return current_world_name; }

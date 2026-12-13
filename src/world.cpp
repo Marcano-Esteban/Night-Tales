@@ -461,10 +461,8 @@ void World::connect_proximity(float max_distance, float probability)
 
 void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle connection) 
 {
-    for (auto* isla : all_islands) 
-    {
-        delete isla;
-    }
+    for (auto* isla : all_islands) delete isla;
+
     all_islands.clear();
     central = nullptr;
     current = nullptr;
@@ -478,6 +476,18 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
 
     // 2. Generar estructura (islas y jerarquía)
     generate_tree_structure(central, 3);
+
+    // Asignar el templo a cualquier isla no-central (profundidad 1, 2 o 3)
+    Designar::DynArray<Island*> temple_candidates;
+    for (auto* isla : all_islands) 
+    {
+        if (isla != central) temple_candidates.append(isla);
+    }
+    if (!temple_candidates.is_empty()) 
+    {
+        int idx = rng() % temple_candidates.size();
+        temple_candidates[idx]->tipo = IslandType::TEMPLE;
+    }
 
     // Si el layout es HEX_GRID, forzar REGILLA (el hex grid sin conexiones hex no tiene sentido)
     if (layout == LayoutStyle::HEX_GRID) 
@@ -680,6 +690,24 @@ void World::connect_hex_grid(float probability)
         
         visitadas.append(isla);
     }
+}
+
+Island* World::get_temple_island() 
+{
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::TEMPLE) return isla;
+    }
+    return nullptr;
+}
+
+const Island* World::get_temple_island() const 
+{
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::TEMPLE) return isla;
+    }
+    return nullptr;
 }
 
 void World::travel_to(Island* target_island) 

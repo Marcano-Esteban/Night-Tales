@@ -245,6 +245,12 @@ void Game::update(float dt)
         death_timer += dt;
         return;   // mundo congelado
     }
+
+    if (victory_phase)  
+    {
+        victory_timer += dt;
+        return;
+    }
     
     if (is_transitioning) 
     {
@@ -311,6 +317,12 @@ void Game::draw(sf::RenderWindow& window)
         draw_death_screen(window);
         return;
     }
+    if (victory_phase) 
+    {
+        draw_victory_screen(window);
+        return;
+    }
+
     window.clear(sf::Color(135, 206, 235));
     
     window.setView(camera);
@@ -335,14 +347,8 @@ void Game::draw(sf::RenderWindow& window)
     
     window.setView(window.getDefaultView());
     
-    if (show_big_map) 
-    {
-        draw_map(window, true);
-    } 
-    else 
-    {
-        draw_map(window, false);
-    }
+    if (show_big_map) draw_map(window, true);
+    else  draw_map(window, false);     
     
     if (is_transitioning) window.draw(fade_rect);
 }
@@ -601,20 +607,40 @@ Prop* Game::find_interactable_prop()
 
     Prop* best = nullptr;
     float min_dist = 1e9f;
+    
+    bool altar_active = is_altar_activated();
 
     for (auto& prop : current_island->props) 
     {
         if (prop.state == PropState::GONE) continue;
-        if (prop_type_to_item(prop.type) == ItemType::NONE) continue;
-
-        // Los 3 tipos de árbol son interactuables en cualquier estado, siempre tener en cuenta, porque incluso si no hay nada que recoger los arboles se pueden escalar
-        bool is_tree = (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);           
-        if (!is_tree && prop.state != PropState::AVAILABLE) continue;
-
+        
+        bool is_tree   = (prop.type == PropType::TREE ||  prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);       
+        bool is_altar  = (prop.type == PropType::ALTAR);
+        bool is_portal = (prop.type == PropType::DREAM_PORTAL);
+        bool is_elder  = (prop.type == PropType::ELDER); 
+        
+        // Portal solo si el altar ya fue usado
+        if (is_portal && !altar_active) continue;
+        
+        // Filtro original para props normales (no elder, no altar, no portal)
+        if (!is_tree && !is_altar && !is_portal  && !is_elder) 
+        {
+            if (prop_type_to_item(prop.type) == ItemType::NONE) continue;
+            if (prop.state != PropState::AVAILABLE) continue;
+        }
+        
+        // Radio de interacción
+        float interaction_radius = p->get_radius() + prop.collision_radius + config::PROP_INTERACTION_MARGIN;
+        if (is_portal) 
+        {
+            // El portal tiene collision_radius = 0, así que usamos su ancho
+            interaction_radius = p->get_radius() + config::TILE_SIZE * config::PROP_PORTAL_WIDTH_TILES * 0.5f;
+        }
+        
         float dx = p->get_position().x - prop.position.x;
         float dy = p->get_position().y - prop.position.y;
         float dist = std::sqrt(dx*dx + dy*dy);
-        if (dist < p->get_radius() + prop.collision_radius + config::PROP_INTERACTION_MARGIN && dist < min_dist) 
+        if (dist < interaction_radius && dist < min_dist) 
         {
             best = &prop;
             min_dist = dist;
@@ -659,6 +685,34 @@ void Game::handle_interact()
         {
             p->try_climb(target_prop);
         } 
+        else if (target_prop->type == PropType::ALTAR) 
+        {
+            // Solo si el altar está disponible (no usado aún)
+            if (target_prop->state != PropState::AVAILABLE) return;
+            
+            if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+            {
+                p->get_inventory().remove_item(ItemType::DREAM_FLOWER, 1);
+                target_prop->state = PropState::GONE;
+                // El portal se detectará como activo en el siguiente frame
+                // (find_interactable_prop consulta is_altar_activated())
+            }
+        }
+        else if (target_prop->type == PropType::DREAM_PORTAL)
+        {
+            // Solo si el altar está usado
+            if (!is_altar_activated()) return;
+            
+            victory_phase = true;
+            victory_timer = 0.0f;
+        }
+        else if (target_prop->type == PropType::ELDER)    
+        {
+            build_elder_dialogue();
+            dialog_open = true;
+            dialog_index = 0;
+            if (player* pl = get_primary_player()) pl->set_input_blocked(true);
+        }
         else if (target_prop->type == PropType::LARGE_ROCK)
         {
             bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
@@ -957,6 +1011,27 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
             case PropType::DREAM_FLOWER:
                 prompt_text += "Recoger flor de sueno";
                 break;
+            case PropType::ALTAR:
+                if (target_prop->state != PropState::AVAILABLE) 
+                {
+                    // Ya usado: no debería llegar aquí (find lo filtra)
+                    prompt_text += "Altar";
+                }
+                else if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+                {
+                    prompt_text += "Ofrecer Flor de Sueno";
+                }
+                else 
+                {
+                    prompt_text += "Necesitas una Flor de Sueno";
+                }
+                break;
+            case PropType::DREAM_PORTAL:
+                prompt_text += "Entrar al portal onirico";
+                break;
+            case PropType::ELDER:    
+                prompt_text += "Hablar con el anciano";
+                break;
             default:
                 prompt_text += "Interactuar";
                 break;
@@ -1125,6 +1200,146 @@ void Game::draw_death_screen(sf::RenderWindow& window)
     window.draw(title);
 }
 
+bool Game::is_altar_activated() const 
+{
+    if (!current_island) return false;
+    for (const auto& prop : current_island->props) 
+    {
+        if (prop.type == PropType::ALTAR && prop.state == PropState::GONE) 
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Game::draw_victory_screen(sf::RenderWindow& window) 
+{
+    window.setView(window.getDefaultView());
+    
+    // Fade in
+    float alpha = std::min(255.0f, victory_timer * 300.0f);
+    sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
+    overlay.setFillColor(sf::Color(0, 0, 0, (std::uint8_t)alpha));
+    window.draw(overlay);
+    
+    if (victory_timer < 1.0f) return;
+    
+    // Título
+    sf::Text title(*font, "Has despertado", 48);
+    title.setFillColor(sf::Color(220, 220, 255));
+    title.setOutlineColor(sf::Color(80, 80, 160));
+    title.setOutlineThickness(2.0f);
+    sf::FloatRect tb = title.getLocalBounds();
+    title.setOrigin(sf::Vector2f(tb.size.x / 2.0f, tb.size.y / 2.0f));
+    title.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f - 80.0f));
+    window.draw(title);
+    
+    if (victory_timer < 1.5f) return;
+    
+    // Subtítulo con el nombre del jugador
+    std::string subtitle_text = player_name + " ha cruzado el portal onirico.";
+    sf::Text subtitle(*font, subtitle_text, 22);
+    subtitle.setFillColor(sf::Color(200, 200, 220));
+    sf::FloatRect sb = subtitle.getLocalBounds();
+    subtitle.setOrigin(sf::Vector2f(sb.size.x / 2.0f, sb.size.y / 2.0f));
+    subtitle.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f));
+    window.draw(subtitle);
+    
+    if (victory_timer < 2.0f) return;
+    
+    // Instrucción
+    sf::Text prompt(*font, "[E] para volver al menu", 18);
+    prompt.setFillColor(sf::Color(180, 180, 180));
+    sf::FloatRect pb = prompt.getLocalBounds();
+    prompt.setOrigin(sf::Vector2f(pb.size.x / 2.0f, pb.size.y / 2.0f));
+    prompt.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f + 100.0f));
+    window.draw(prompt);
+}
+
+void Game::build_elder_dialogue() 
+{
+    dialog_lines.clear();
+    
+    dialog_lines.append("Vaya, otro sonador... Hacia decadas que no veia a alguien llegar aqui.");
+    dialog_lines.append("Esto no es un sueno cualquiera. Es un mundo construido por mentes dormidas. Tu cuerpo yace en el mundo real, pero tu alma esta atrapada aqui.");
+    dialog_lines.append("Los antiguos sonadores construyeron portales para volver. Pero la mayoria olvido el camino, y se convirtieron en... otra cosa.");
+    dialog_lines.append("Quedan pocos portales. Dicen que uno duerme en un templo de una isla cercana, custodiado por un altar.");
+    dialog_lines.append("Para activarlo necesitas una Flor de Sueno. Una ofrenda de este mundo a otro. Son raras, pero existen.");
+    dialog_lines.append("Encuentrala. Y no te demores demasiado... el tiempo en los suenos no perdona.");
+}
+
+void Game::dialog_advance() 
+{
+    if (!dialog_open) return;
+    
+    dialog_index++;
+    
+    // Si llegamos a la linea 3 (indice 2) y el flag esta activo, marcar templo
+    if (dialog_index == 3 && config::STORY_MARK_TEMPLE_ON_DIALOGUE) 
+    {
+        Island* templo = world.get_temple_island();
+        if (templo) 
+        {
+            templo->explorada = true;
+        }
+    }
+    
+    // Cerrar si llegamos al final
+    if (dialog_index >= (int)dialog_lines.size()) 
+    {
+        dialog_open = false;
+        dialog_index = 0;
+        if (player* p = get_primary_player()) p->set_input_blocked(false);
+    }
+}
+
+void Game::draw_dialog(sf::RenderWindow& window) 
+{
+    window.setView(window.getDefaultView());
+    
+    if (dialog_lines.is_empty()) return;
+    if (dialog_index < 0 || dialog_index >= (int)dialog_lines.size()) return;
+    
+    // Panel inferior
+    float panel_h = 220.0f;
+    sf::RectangleShape panel(sf::Vector2f(config::WINDOW_WIDTH - 80.0f, panel_h));
+    panel.setPosition(sf::Vector2f(40.0f, (float)config::WINDOW_HEIGHT - panel_h - 20.0f));
+    panel.setFillColor(sf::Color(20, 20, 35, 240));
+    panel.setOutlineColor(sf::Color(200, 180, 100));
+    panel.setOutlineThickness(3.0f);
+    window.draw(panel);
+    
+    // Hablante
+    sf::Text speaker(*font, dialog_speaker, 20);
+    speaker.setFillColor(sf::Color(255, 220, 120));
+    speaker.setOutlineColor(sf::Color::Black);
+    speaker.setOutlineThickness(2.0f);
+    speaker.setPosition(sf::Vector2f(60.0f, (float)config::WINDOW_HEIGHT - panel_h - 5.0f));
+    window.draw(speaker);
+    
+    // Texto de la linea actual
+    sf::Text line(*font, dialog_lines[dialog_index], 18);
+    line.setFillColor(sf::Color::White);
+    line.setOutlineColor(sf::Color::Black);
+    line.setOutlineThickness(1.0f);
+    line.setPosition(sf::Vector2f(60.0f, (float)config::WINDOW_HEIGHT - panel_h + 30.0f));
+    window.draw(line);
+    
+    // Indicador de progreso
+    std::string progress = "[" + std::to_string(dialog_index + 1) + "/" + std::to_string(dialog_lines.size()) + "]";                          
+    sf::Text progress_text(*font, progress, 14);
+    progress_text.setFillColor(sf::Color(180, 180, 180));
+    progress_text.setPosition(sf::Vector2f(config::WINDOW_WIDTH - 120.0f, (float)config::WINDOW_HEIGHT - 35.0f));                                    
+    window.draw(progress_text);
+    
+    // Instruccion
+    sf::Text hint(*font, "[E] continuar", 14);
+    hint.setFillColor(sf::Color(180, 180, 180));
+    hint.setPosition(sf::Vector2f(config::WINDOW_WIDTH - 200.0f, (float)config::WINDOW_HEIGHT - 60.0f));
+    window.draw(hint);
+}
+
 void Game::toggle_crafting() 
 {
     if (is_transitioning) return;
@@ -1165,7 +1380,16 @@ void Game::handle_eat()
 void Game::draw_hud(sf::RenderWindow& window) 
 {
     if (death_phase != DeathPhase::NONE) return;
+    if (victory_phase) return;
+    
     window.setView(window.getDefaultView());
+    
+    if (dialog_open) 
+    {
+        draw_dialog(window);
+        return;   // solo el panel de diálogo, sin HUD
+    }
+    
     draw_stats_hud(window);
     draw_inventory_hud(window);
     draw_interaction_prompt(window);

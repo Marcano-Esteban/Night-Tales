@@ -3,7 +3,7 @@
 # include "../include/config.hpp"
 
 terrain_generator::terrain_generator(int width, int height, unsigned int seed)
-: noise(seed), _height_map(width, height), _vertices_dirty(true), rng(seed) {}
+: noise(seed), _height_map(width, height), _seed(seed), _vertices_dirty(true), rng(seed) {}
 
 void terrain_generator::set_grass_sheet(SpriteSheet* sheet) 
 {
@@ -283,6 +283,7 @@ sf::Vector2f terrain_generator::find_spawn_point(float tile_size) const
 
 void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>& out) 
 {
+    rng.seed(_seed); 
     out.clear();
     
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
@@ -310,7 +311,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             // === FLOR DE SUEÑO (1% por isla, en zona de pasto) ===
             if (island_has_dream_flower && height > 0.42f && height < 0.65f && dist(rng) < 0.001f) 
             {
-                out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(200, 100, 255)});
+                out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(230, 80, 255)});
                 island_has_dream_flower = false; // Solo una
                 continue;
             }
@@ -327,7 +328,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
                     // 10% de probabilidad de flor de sueño dentro del campo
                     if (dist(rng) < 0.10f) 
                     {
-                        out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(200, 100, 255)});
+                        out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(230, 80, 255)});
                     } 
                     else 
                     {
@@ -401,7 +402,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
     }
 }
 
-void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size)                        
+void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active)                        
 {
     // Culling bounds
     sf::Vector2f view_center = window.getView().getCenter();
@@ -518,7 +519,7 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
     }
 }
 
-void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop& prop, float tile_size)                                       
+void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop& prop, float tile_size, bool altar_active)                                       
 {
     sf::CircleShape canopy;
     sf::RectangleShape trunk;
@@ -550,7 +551,37 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         bush.setFillColor(prop.color);
         window.draw(bush);
     }
-    else if (prop.type == PropType::DREAM_FLOWER || prop.type == PropType::FLOWER) 
+    else if (prop.type == PropType::DREAM_FLOWER) 
+    {
+        // 4 pétalos en cruz (púrpura intenso)
+        float petal_r = tile_size * 0.13f;
+        float petal_dist = tile_size * 0.15f;
+        for (int i = 0; i < 4; ++i) 
+        {
+            float angle = i * 3.14159265f * 0.5f;
+            sf::CircleShape petal(petal_r);
+            petal.setOrigin(sf::Vector2f(petal_r, petal_r));
+            petal.setPosition(sf::Vector2f(
+                prop.position.x + std::cos(angle) * petal_dist,
+                prop.position.y + std::sin(angle) * petal_dist
+            ));
+            petal.setFillColor(sf::Color(230, 80, 255));
+            petal.setOutlineColor(sf::Color(120, 30, 150));
+            petal.setOutlineThickness(1.0f);
+            window.draw(petal);
+        }
+    
+        // Centro brillante (blanco-rosado)
+        float center_r = tile_size * 0.09f;
+        sf::CircleShape center(center_r);
+        center.setOrigin(sf::Vector2f(center_r, center_r));
+        center.setPosition(prop.position);
+        center.setFillColor(sf::Color(255, 220, 255));
+        window.draw(center);
+    
+        return;   // ya dibujamos todo, no seguir al bloque genérico
+    }
+    else if (prop.type == PropType::FLOWER) 
     {
         float r = tile_size * 0.1f;
         flower.setRadius(r);
@@ -569,6 +600,169 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         rock.setPosition(prop.position);
         rock.setFillColor(prop.color);
         window.draw(rock);
+    }
+    else if (prop.type == PropType::HOUSE) 
+    {
+        float base_w = tile_size * config::PROP_HOUSE_WIDTH_TILES;
+        float base_h = tile_size * config::PROP_HOUSE_HEIGHT_TILES;
+        float roof_h = base_h * 0.5f;
+        
+        // Cuerpo (rectángulo)
+        sf::RectangleShape body(sf::Vector2f(base_w, base_h));
+        body.setFillColor(sf::Color(139, 90, 43));
+        body.setOutlineColor(sf::Color(60, 40, 20));
+        body.setOutlineThickness(2.0f);
+        body.setOrigin(sf::Vector2f(base_w / 2.0f, base_h));
+        body.setPosition(prop.position);
+        window.draw(body);
+        
+        // Techo triangular
+        sf::ConvexShape roof;
+        roof.setPointCount(3);
+        roof.setPoint(0, sf::Vector2f(-base_w * 0.7f, 0.0f));
+        roof.setPoint(1, sf::Vector2f( base_w * 0.7f, 0.0f));
+        roof.setPoint(2, sf::Vector2f(0.0f, -roof_h));
+        roof.setFillColor(sf::Color(180, 60, 40));
+        roof.setOutlineColor(sf::Color(100, 30, 20));
+        roof.setOutlineThickness(2.0f);
+        roof.setPosition(sf::Vector2f(prop.position.x, prop.position.y - base_h));
+        window.draw(roof);
+        
+        // Puerta
+        sf::RectangleShape door(sf::Vector2f(base_w * 0.25f, base_h * 0.45f));
+        door.setFillColor(sf::Color(60, 40, 20));
+        door.setOrigin(sf::Vector2f(base_w * 0.125f, base_h * 0.45f));
+        door.setPosition(prop.position);
+        window.draw(door);
+    }
+        else if (prop.type == PropType::ALTAR) 
+    {
+        float w = tile_size * config::PROP_ALTAR_WIDTH_TILES;
+        float h = tile_size * config::PROP_ALTAR_HEIGHT_TILES;
+        
+        // Base (bloque de piedra)
+        sf::RectangleShape base(sf::Vector2f(w, h * 0.7f));
+        base.setFillColor(sf::Color(90, 90, 110));
+        base.setOutlineColor(sf::Color(50, 50, 70));
+        base.setOutlineThickness(2.0f);
+        base.setOrigin(sf::Vector2f(w / 2.0f, h * 0.7f));
+        base.setPosition(prop.position);
+        window.draw(base);
+        
+        // Plataforma superior (más clara)
+        sf::RectangleShape top(sf::Vector2f(w * 0.9f, h * 0.3f));
+        top.setFillColor(sf::Color(140, 140, 160));
+        top.setOutlineColor(sf::Color(70, 70, 90));
+        top.setOutlineThickness(2.0f);
+        top.setOrigin(sf::Vector2f(w * 0.45f, h * 0.3f));
+        top.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.7f));
+        window.draw(top);
+        
+        // Brillo púrpura en el centro (dónde va la flor)
+        sf::CircleShape glow(tile_size * 0.12f);
+        glow.setOrigin(sf::Vector2f(tile_size * 0.12f, tile_size * 0.12f));
+        glow.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.7f - h * 0.15f));
+        glow.setFillColor(sf::Color(180, 100, 255, 180));
+        window.draw(glow);
+    }
+    else if (prop.type == PropType::DREAM_PORTAL) 
+    {
+        float w = tile_size * config::PROP_PORTAL_WIDTH_TILES;
+        float h = tile_size * config::PROP_PORTAL_HEIGHT_TILES;
+        float pillar_w = w * 0.15f;
+        
+        // Colores según si el altar está activo
+        sf::Color surface_color = altar_active
+            ? sf::Color(180, 220, 255, 240)   // brillante
+            : sf::Color(40, 20, 60, 200);     // dormido
+        sf::Color outline_color = altar_active
+            ? sf::Color(220, 240, 255)        // borde luminoso
+            : sf::Color(100, 60, 140);        // borde oscuro
+        sf::Color pillar_color = altar_active
+            ? sf::Color(120, 100, 180)        // pilar iluminado
+            : sf::Color(70, 50, 90);          // pilar oscuro
+        
+        // Superficie interior
+        sf::RectangleShape surface(sf::Vector2f(w - pillar_w * 2.0f, h - pillar_w));
+        surface.setFillColor(surface_color);
+        surface.setOutlineColor(outline_color);
+        surface.setOutlineThickness(altar_active ? 3.0f : 2.0f);
+        surface.setOrigin(sf::Vector2f((w - pillar_w * 2.0f) / 2.0f, h - pillar_w));
+        surface.setPosition(sf::Vector2f(prop.position.x, prop.position.y - pillar_w));
+        window.draw(surface);
+        
+        // Pilar izquierdo
+        sf::RectangleShape left_pillar(sf::Vector2f(pillar_w, h));
+        left_pillar.setFillColor(pillar_color);
+        left_pillar.setOutlineColor(outline_color);
+        left_pillar.setOutlineThickness(2.0f);
+        left_pillar.setOrigin(sf::Vector2f(pillar_w, h));
+        left_pillar.setPosition(sf::Vector2f(prop.position.x - w / 2.0f, prop.position.y));
+        window.draw(left_pillar);
+        
+        // Pilar derecho
+        sf::RectangleShape right_pillar(sf::Vector2f(pillar_w, h));
+        right_pillar.setFillColor(pillar_color);
+        right_pillar.setOutlineColor(outline_color);
+        right_pillar.setOutlineThickness(2.0f);
+        right_pillar.setOrigin(sf::Vector2f(0, h));
+        right_pillar.setPosition(sf::Vector2f(prop.position.x + w / 2.0f, prop.position.y));
+        window.draw(right_pillar);
+        
+        // Dintel
+        sf::ConvexShape lintel;
+        lintel.setPointCount(4);
+        lintel.setPoint(0, sf::Vector2f(-w / 2.0f, 0));
+        lintel.setPoint(1, sf::Vector2f( w / 2.0f, 0));
+        lintel.setPoint(2, sf::Vector2f( w / 2.0f * 0.7f, -pillar_w * 2.0f));
+        lintel.setPoint(3, sf::Vector2f(-w / 2.0f * 0.7f, -pillar_w * 2.0f));
+        lintel.setFillColor(pillar_color);
+        lintel.setOutlineColor(outline_color);
+        lintel.setOutlineThickness(2.0f);
+        lintel.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h + pillar_w));
+        window.draw(lintel);
+    }
+    else if (prop.type == PropType::ELDER) 
+    {
+        // Placeholder visual: silueta de anciano con baston
+        float body_w = tile_size * 0.8f;
+        float body_h = tile_size * 1.2f;
+        
+        // Tunica (triangulo invertido)
+        sf::ConvexShape robe;
+        robe.setPointCount(3);
+        robe.setPoint(0, sf::Vector2f(-body_w / 2.0f, 0));
+        robe.setPoint(1, sf::Vector2f( body_w / 2.0f, 0));
+        robe.setPoint(2, sf::Vector2f(0, -body_h));
+        robe.setFillColor(sf::Color(110, 80, 140));
+        robe.setOutlineColor(sf::Color(50, 30, 70));
+        robe.setOutlineThickness(2.0f);
+        robe.setPosition(prop.position);
+        window.draw(robe);
+        
+        // Cabeza
+        float head_r = tile_size * 0.25f;
+        sf::CircleShape head(head_r);
+        head.setOrigin(sf::Vector2f(head_r, head_r));
+        head.setPosition(sf::Vector2f(prop.position.x, prop.position.y - body_h - head_r * 0.6f));
+        head.setFillColor(sf::Color(200, 180, 140));
+        head.setOutlineColor(sf::Color(80, 60, 40));
+        head.setOutlineThickness(2.0f);
+        window.draw(head);
+        
+        // Baston (linea vertical)
+        sf::RectangleShape staff(sf::Vector2f(3.0f, body_h * 1.1f));
+        staff.setOrigin(sf::Vector2f(1.5f, body_h * 1.1f));
+        staff.setPosition(sf::Vector2f(prop.position.x + body_w * 0.4f, prop.position.y));
+        staff.setFillColor(sf::Color(100, 70, 40));
+        window.draw(staff);
+        
+        // Brillo suave en la cabeza (indica que es un espiritu/guia)
+        sf::CircleShape glow(head_r * 1.8f);
+        glow.setOrigin(sf::Vector2f(head_r * 1.8f, head_r * 1.8f));
+        glow.setPosition(sf::Vector2f(prop.position.x, prop.position.y - body_h - head_r * 0.6f));
+        glow.setFillColor(sf::Color(255, 240, 180, 60));
+        window.draw(glow);
     }
     // ... resto de tipos
 }

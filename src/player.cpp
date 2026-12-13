@@ -103,7 +103,7 @@ bool player::is_valid_position(float x, float y, const height_map& map, float ti
             if (dist < radius + prop.collision_radius) return false;
         }
         
-        if (prop.type == PropType::LARGE_ROCK) 
+        if (prop.type == PropType::LARGE_ROCK || prop.type == PropType::HOUSE || prop.type == PropType::ALTAR) 
         {
             float dx = x - prop.position.x;
             float dy = y - prop.position.y;

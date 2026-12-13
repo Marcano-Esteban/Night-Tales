@@ -1,4 +1,7 @@
 #pragma once
+
+#include <random>
+#include <cmath>
 #include "terrain_generator.hpp"
 #include "prop.hpp" 
 
@@ -59,4 +62,6 @@ public:
     
     void add_child(Island* child);
     void add_neighbor(Island* neighbor, const Conexion& conexion);
+    void generate_village_structures();
+    void generate_temple_structures();  
 };

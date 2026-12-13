@@ -77,11 +77,20 @@ private:
     Difficulty current_difficulty = Difficulty::NORMAL;
     bool current_story_enabled = true;  
     
-    // === Fase 2: vidas y muerte ===
+    // === vidas y muerte ===
     enum class DeathPhase { NONE, SHOWING, GAME_OVER };
     int current_lives = 3;
     DeathPhase death_phase = DeathPhase::NONE;
     float death_timer = 0.0f;
+
+    bool victory_phase = false;  
+    float victory_timer = 0.0f;
+
+    // === diálogo ===
+    bool dialog_open = false;
+    int dialog_index = 0;
+    Designar::DynArray<std::string> dialog_lines;
+    std::string dialog_speaker = "ANCIANO";
 
     void draw_clock(sf::RenderWindow& window);
     
@@ -92,11 +101,15 @@ private:
     // Helpers de acceso seguro al jugador principal
     player* get_primary_player() { return players.is_empty() ? nullptr : &players[0]; }
     const player* get_primary_player() const { return players.is_empty() ? nullptr : &players[0]; }
+    void draw_dialog(sf::RenderWindow& window);   
+    void build_elder_dialogue();                   
 
     void draw_debug_overlays(sf::RenderWindow& window);
     void draw_crafting(sf::RenderWindow& window);
     void draw_death_screen(sf::RenderWindow& window);
     sf::Vector2f get_respawn_position();  
+    void draw_victory_screen(sf::RenderWindow& window);  
+    bool is_altar_activated() const;                      
 
 public:
     Game();
@@ -140,4 +153,7 @@ public:
     bool is_death_screen() const { return death_phase != DeathPhase::NONE; }
     bool is_game_over() const { return death_phase == DeathPhase::GAME_OVER; }
     void continue_after_death();
+    bool is_victory_screen() const { return victory_phase; }
+    bool is_dialog_open() const { return dialog_open; }   // ← NUEVO
+    void dialog_advance();                                // ← NUEVO
 };

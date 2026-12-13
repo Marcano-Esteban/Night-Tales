@@ -20,6 +20,7 @@ namespace config
     // 1b. Historia
     // ========================================================================
     constexpr bool STORY_ENABLED_DEFAULT = true;
+    constexpr bool STORY_MARK_TEMPLE_ON_DIALOGUE = false;
 
     // ========================================================================
     // 2. Ventana y HUD
@@ -71,10 +72,34 @@ namespace config
     constexpr float PROP_STONE_COLLISION_TILES       = 0.25f;  // STONE
     constexpr float PROP_LARGE_ROCK_COLLISION_TILES  = 0.25f;  // LARGE_ROCK
     constexpr float PROP_DREAM_FLOWER_COLLISION_TILES = 0.1f;  // DREAM_FLOWER
+    constexpr float PROP_HOUSE_COLLISION_TILES       = 1.0f;
+    constexpr float PROP_ALTAR_COLLISION_TILES       = 0.5f; 
+    constexpr float PROP_ELDER_COLLISION_TILES       = 0.4f; 
+    // DREAM_PORTAL: sin colisión, se puede atravesar
 
     // Buffer extra para que el prompt de interacción se active aunque la
     // colisión impida acercarse más al prop.
     constexpr float PROP_INTERACTION_MARGIN = 5.0f;
+
+    // ========================================================================
+    // 5b. Aldea (isla central)
+    // ========================================================================
+    constexpr int   VILLAGE_HOUSE_COUNT_MIN          = 4;
+    constexpr int   VILLAGE_HOUSE_COUNT_MAX          = 6;
+    constexpr float VILLAGE_HOUSE_MIN_DIST_FROM_PLAZA = 150.0f;
+    constexpr float VILLAGE_HOUSE_MAX_DIST_FROM_PLAZA = 350.0f;
+    constexpr float PROP_HOUSE_WIDTH_TILES           = 2.0f;
+    constexpr float PROP_HOUSE_HEIGHT_TILES          = 2.5f;
+
+    // ========================================================================
+    // 5c. Templo
+    // ========================================================================
+    constexpr float TEMPLE_ALTAR_OFFSET_NORTH   = 100.0f;  // altar al norte del spawn
+    constexpr float TEMPLE_PORTAL_OFFSET_NORTH  = 240.0f;  // portal más al norte
+    // ========================================================================
+    // 5d. Aldea - Anciano
+    // ========================================================================
+    constexpr float VILLAGE_ELDER_OFFSET_EAST = 80.0f; 
 
     // ========================================================================
     // 6. Props — ancho de dibujo (multiplicador de TILE_SIZE)
@@ -84,6 +109,10 @@ namespace config
     constexpr float PROP_BUSH_WIDTH_TILES       = 0.9f;
     constexpr float PROP_STONE_WIDTH_TILES      = 0.5f;
     constexpr float PROP_LARGE_ROCK_WIDTH_TILES = 1.2f;
+    constexpr float PROP_ALTAR_WIDTH_TILES      = 1.5f;  
+    constexpr float PROP_ALTAR_HEIGHT_TILES     = 1.2f; 
+    constexpr float PROP_PORTAL_WIDTH_TILES     = 2.5f;
+    constexpr float PROP_PORTAL_HEIGHT_TILES    = 3.0f;
 
     // ========================================================================
     // 7. Props — frames de sprites y lianas

@@ -58,6 +58,11 @@ public:
     const Designar::DynArray<Island*>& get_all_islands() const;
     Island* get_current_island() { return current; } 
     int get_current_id() const { return current ? current->id : -1; }
+    
     Island* get_central_island() { return central; }
     const Island* get_central_island() const { return central; }
+    
+    // Isla del templo (o nullptr si no existe)
+    Island* get_temple_island();
+    const Island* get_temple_island() const;
 };

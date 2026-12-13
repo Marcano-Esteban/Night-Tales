@@ -4,14 +4,20 @@
 
 enum class PropType 
 {
-    TREE,           // Árbol normal (ramas)
-    MANGO_TREE,     // Árbol de mango
-    LIANA_TREE,     // Árbol con lianas
-    FLOWER,         // Flor decorativa
-    DREAM_FLOWER,   // Flor de sueño (rara)
-    STONE,          // Piedra
-    LARGE_ROCK,     // Roca grande
-    BERRY_BUSH,     // Arbusto de moras
+    TREE,
+    MANGO_TREE,
+    LIANA_TREE,
+    FLOWER,
+    DREAM_FLOWER,
+    STONE,
+    LARGE_ROCK,
+    BERRY_BUSH,
+    HOUSE, 
+    ALTAR,        
+    DREAM_PORTAL, 
+    ELDER, 
+    // TODO: si en el futuro se necesitan interiores de casas,
+    // migrar a un sistema Structure con on_enter().
 };
 
 enum class PropState 

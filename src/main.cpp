@@ -170,8 +170,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         }
                         error_message = "";
                     }
-                }
-                
+                }               
                 if (const auto* key = event->getIf<sf::Event::KeyPressed>()) 
                 {
                     if (key->code == sf::Keyboard::Key::Escape) 
@@ -341,8 +340,7 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
             {
                 if (const auto* key = event->getIf<sf::Event::KeyPressed>()) 
                 {
-                    // === Pantalla de muerte ===
-                    if (game.is_death_screen())
+                    if (game.is_death_screen()) // === Pantalla de muerte ===
                     {
                         if (key->code == sf::Keyboard::Key::E) 
                         {
@@ -356,9 +354,26 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                                 game.continue_after_death();
                             }
                         }
-                        continue;   // Ignorar todo lo demás
+                        continue;
                     }
-
+                    if (game.is_victory_screen()) // === Pantalla de victoria ===
+                    {
+                        if (key->code == sf::Keyboard::Key::E) 
+                        {
+                            state = AppState::MAIN_MENU;
+                            selected_option = 0;
+                        }
+                        continue;
+                    }
+                    
+                    if (game.is_dialog_open()) // === Dialogo ===
+                    {
+                        if (key->code == sf::Keyboard::Key::E) 
+                        {
+                            game.dialog_advance();
+                        }
+                        continue;
+                    }
                     if (game.is_crafting_open())
                     {
                         if (key->code == sf::Keyboard::Key::Up)    game.craft_navigate(-1);

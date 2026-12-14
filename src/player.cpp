@@ -320,6 +320,13 @@ void player::respawn(sf::Vector2f pos, float stat_pct)
     }
 }
 
+void player::set_stats(float health, float hunger, float sanity) 
+{
+    stats.health = std::max(0.0f, std::min(stats.max_health, health));
+    stats.hunger = std::max(0.0f, std::min(stats.max_hunger, hunger));
+    stats.sanity = std::max(0.0f, std::min(stats.max_sanity, sanity));
+}
+
 void player::set_position(sf::Vector2f new_pos) 
 {
     position = new_pos;

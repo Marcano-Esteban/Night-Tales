@@ -27,7 +27,7 @@ endif
 # ============================================
 SRC_DIR = src
 BUILD_DIR = build
-TARGET = TerrainGenerator
+TARGET = night_tales
 
 # ============================================
 # Archivos fuente y objetos (juego)

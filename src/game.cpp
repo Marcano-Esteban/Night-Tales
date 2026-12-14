@@ -159,8 +159,14 @@ void Game::load_from_save(const GameSaveData& data)
                 p->get_inventory().set_slot(i, s.type, s.quantity);
             }                                
         }
+        
+        if (data.player_health >= 0.0f && data.player_hunger >= 0.0f && data.player_sanity >= 0.0f) 
+        {
+            p->set_stats(data.player_health, data.player_hunger, data.player_sanity);
+        }
     }
-    
+
+   
     camera.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     camera.setCenter(get_player_position());
     time_of_day = data.time_of_day;
@@ -196,6 +202,15 @@ GameSaveData Game::get_save_data() const
     data.difficulty = (int)current_difficulty;  
     data.current_lives = current_lives;
     data.story_enabled = current_story_enabled;
+
+    // Stats actuales del jugador
+    if (const player* p = get_primary_player()) 
+    {
+        const auto& stats = p->get_stats();
+        data.player_health = stats.health;  
+        data.player_hunger = stats.hunger; 
+        data.player_sanity = stats.sanity;
+    }
     
     for (auto* isla : world.get_all_islands()) 
     {
@@ -417,7 +432,7 @@ void Game::draw_map(sf::RenderWindow& window, bool fullscreen)
 
 void Game::draw_map_content(sf::RenderTarget& target) 
 {
-    // Conexiones
+    // Conexiones (sin cambios)
     for (auto* isla : world.get_all_islands()) 
     {
         for (const auto& conexion : isla->vecinas) 
@@ -430,25 +445,71 @@ void Game::draw_map_content(sf::RenderTarget& target)
         }
     }
     
-    // Islas
+    // Islas (con marcadores diferenciados por tipo)
     for (auto* isla : world.get_all_islands()) 
     {
-        sf::CircleShape punto(isla->radio * 0.5f);
-        punto.setOrigin(sf::Vector2f(isla->radio * 0.5f, isla->radio * 0.5f));
-        punto.setPosition(isla->posicion);
-        if (isla == current_island)
+        bool is_central  = (isla->tipo == IslandType::CENTRAL);
+        bool is_temple   = (isla->tipo == IslandType::TEMPLE);
+        bool is_current  = (isla == current_island);
+        bool is_explored = isla->explorada;
+        
+        float base = isla->radio * config::MINIMAP_ISLAND_MARKER_SIZE;
+        
+        if (is_current) 
         {
+            // Jugador actual: círculo amarillo con outline (prioridad sobre tipo)
+            float r = base * 1.2f;
+            sf::CircleShape punto(r);
+            punto.setOrigin(sf::Vector2f(r, r));
+            punto.setPosition(isla->posicion);
             punto.setFillColor(sf::Color::Yellow);
+            punto.setOutlineColor(sf::Color(180, 120, 0));
+            punto.setOutlineThickness(2.0f);
+            target.draw(punto);
         }
-        else if (isla->explorada) 
+        else if (is_central && is_explored) 
         {
+            // Aldea (central explorada): cuadrado amarillo
+            float s = base * 2.0f;
+            sf::RectangleShape square(sf::Vector2f(s, s));
+            square.setOrigin(sf::Vector2f(s / 2.0f, s / 2.0f));
+            square.setPosition(isla->posicion);
+            square.setFillColor(sf::Color(255, 220, 0));
+            square.setOutlineColor(sf::Color(180, 150, 0));
+            square.setOutlineThickness(2.0f);
+            target.draw(square);
+        }
+        else if (is_temple && is_explored) 
+        {
+            // Templo (explorado): cuadrado púrpura
+            float s = base * 2.0f;
+            sf::RectangleShape square(sf::Vector2f(s, s));
+            square.setOrigin(sf::Vector2f(s / 2.0f, s / 2.0f));
+            square.setPosition(isla->posicion);
+            square.setFillColor(sf::Color(180, 80, 220));
+            square.setOutlineColor(sf::Color(100, 40, 140));
+            square.setOutlineThickness(2.0f);
+            target.draw(square);
+        }
+        else if (is_explored) 
+        {
+            // Explorada normal: círculo blanco
+            sf::CircleShape punto(base);
+            punto.setOrigin(sf::Vector2f(base, base));
+            punto.setPosition(isla->posicion);
             punto.setFillColor(sf::Color::White);
+            target.draw(punto);
         }
         else 
         {
+            // No explorada: círculo gris (ligeramente más pequeño)
+            float r = base * 0.8f;
+            sf::CircleShape punto(r);
+            punto.setOrigin(sf::Vector2f(r, r));
+            punto.setPosition(isla->posicion);
             punto.setFillColor(sf::Color(100, 100, 100));
+            target.draw(punto);
         }
-        target.draw(punto);
     }
 }
 
@@ -1238,7 +1299,8 @@ void Game::draw_victory_screen(sf::RenderWindow& window)
     if (victory_timer < 1.5f) return;
     
     // Subtítulo con el nombre del jugador
-    std::string subtitle_text = player_name + " ha cruzado el portal onirico.";
+    const auto& char_def = get_character_def(current_character);
+    std::string subtitle_text = std::string(char_def.name) + " ha cruzado el portal onirico.";
     sf::Text subtitle(*font, subtitle_text, 22);
     subtitle.setFillColor(sf::Color(200, 200, 220));
     sf::FloatRect sb = subtitle.getLocalBounds();
@@ -1261,11 +1323,15 @@ void Game::build_elder_dialogue()
 {
     dialog_lines.clear();
     
-    dialog_lines.append("Vaya, otro sonador... Hacia decadas que no veia a alguien llegar aqui.");
-    dialog_lines.append("Esto no es un sueno cualquiera. Es un mundo construido por mentes dormidas. Tu cuerpo yace en el mundo real, pero tu alma esta atrapada aqui.");
-    dialog_lines.append("Los antiguos sonadores construyeron portales para volver. Pero la mayoria olvido el camino, y se convirtieron en... otra cosa.");
-    dialog_lines.append("Quedan pocos portales. Dicen que uno duerme en un templo de una isla cercana, custodiado por un altar.");
-    dialog_lines.append("Para activarlo necesitas una Flor de Sueno. Una ofrenda de este mundo a otro. Son raras, pero existen.");
+    dialog_lines.append("Vaya, un sonador... Hacia decadas que no veia a alguien llegar aqui.");
+    dialog_lines.append("Esto no es un sueno cualquiera. Es un mundo construido por mentes dormidas.\n"
+                         "Tu cuerpo yace en el mundo real, pero tu alma esta atrapada aqui.");
+    dialog_lines.append("Los antiguos sonadores construyeron portales para volver.\n"
+                         "Pero la mayoria olvido el camino, y se convirtieron en... otra cosa.");
+    dialog_lines.append("Quedan pocos portales. Dicen que uno duerme en un templo de una isla cercana,\n"
+                         "custodiado por un altar.");
+    dialog_lines.append("Para activarlo necesitas una Flor de Sueno. Una ofrenda de este mundo a otro.\n"
+                         "Son raras, pero existen.");
     dialog_lines.append("Encuentrala. Y no te demores demasiado... el tiempo en los suenos no perdona.");
 }
 

@@ -20,7 +20,7 @@ namespace config
     // 1b. Historia
     // ========================================================================
     constexpr bool STORY_ENABLED_DEFAULT = true;
-    constexpr bool STORY_MARK_TEMPLE_ON_DIALOGUE = false;
+    constexpr bool STORY_MARK_TEMPLE_ON_DIALOGUE = true;
 
     // ========================================================================
     // 2. Ventana y HUD
@@ -33,6 +33,7 @@ namespace config
     constexpr int   MINIMAP_WIDTH         = 320;
     constexpr int   MINIMAP_HEIGHT        = 180;
     constexpr float MINIMAP_MAX_EXTENT_MIN = 500.0f;
+    constexpr float MINIMAP_ISLAND_MARKER_SIZE = 0.65f;
 
     // ========================================================================
     // 2b. Límites de entrada del usuario

@@ -113,6 +113,9 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
     file << "pos_y=" << data.player_position.y << "\n";
+    file << "health=" << data.player_health << "\n"; 
+    file << "hunger=" << data.player_hunger << "\n";  
+    file << "sanity=" << data.player_sanity << "\n"; 
     file << "inventory=";
     for (int i = 0; i < data.player_inventory.size(); ++i) 
     {
@@ -153,8 +156,12 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("current_island=") == 0) out.current_island_id = std::stoi(line.substr(15));
         if (line.find("game_time=") == 0) out.time_of_day = std::stof(line.substr(10));
         if (line.find("playtime=") == 0) out.playtime_seconds = std::stof(line.substr(9));
+
         if (line.find("pos_x=") == 0) out.player_position.x = std::stof(line.substr(6));
         if (line.find("pos_y=") == 0) out.player_position.y = std::stof(line.substr(6));
+        if (line.find("health=") == 0) out.player_health = std::stof(line.substr(7)); 
+        if (line.find("hunger=") == 0) out.player_hunger = std::stof(line.substr(7)); 
+        if (line.find("sanity=") == 0) out.player_sanity = std::stof(line.substr(7));
         if (line.find("character=") == 0) out.character_type = std::stoi(line.substr(10));
         if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
         if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));

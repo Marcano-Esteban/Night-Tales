@@ -23,6 +23,11 @@ struct GameSaveData
     float playtime_seconds = 0.0f;
     long long last_played = 0;
     sf::Vector2f player_position = {0.0f, 0.0f};
+
+    float player_health = -1.0f; 
+    float player_hunger = -1.0f; 
+    float player_sanity = -1.0f; 
+
     Designar::DynArray<IslandSaveData> islands;
     Designar::DynArray<InventorySlot> player_inventory;
     int layout_style = 0;

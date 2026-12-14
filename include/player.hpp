@@ -93,4 +93,5 @@ public:
     }
     bool is_dead() const { return stats.health <= 0.0f; }
     void respawn(sf::Vector2f pos, float stat_pct);
+    void set_stats(float health, float hunger, float sanity); 
 };

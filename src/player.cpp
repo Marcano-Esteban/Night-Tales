@@ -189,10 +189,51 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     }
     
     // ===== ESTADO NORMAL =====
-    stats.hunger = std::max(0.0f, stats.hunger - hunger_decay_per_second * hunger_mult * dt);
+
+    // Input primero (para saber si corre antes de calcular hambre)
+    sf::Vector2f direction(0.0f, 0.0f);
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) direction.y -= 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) direction.y += 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) direction.x -= 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) direction.x += 1.0f;
+
+    bool is_running = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift);
+    // No puedes correr con hambre baja
+    if (stats.hunger < config::NO_RUN_HUNGER_THRESHOLD) is_running = false;
+
+    float len = std::sqrt(direction.x * direction.x + direction.y * direction.y);
+    bool is_moving = (len > 0.0f);
+
+    // Hambre baja (más rápido si corre)
+    float hunger_decay = hunger_decay_per_second * hunger_mult;
+    if (is_running && is_moving) hunger_decay *= config::RUN_HUNGER_MULT;
+    stats.hunger = std::max(0.0f, stats.hunger - hunger_decay * dt);
+
     if (stats.hunger <= 0.0f) 
     {
         stats.health = std::max(0.0f, stats.health - 1.0f * dt);
+    }
+
+    // Hambre baja → cordura baja gradualmente
+    if (stats.hunger < config::LOW_HUNGER_THRESHOLD) 
+    {
+        stats.sanity = std::max(0.0f, stats.sanity - config::LOW_HUNGER_SANITY_DECAY * dt);
+    }
+
+    // Regeneración de vida si hambre >= 90%
+    if (stats.hunger >= config::HEALTH_REGEN_HUNGER_MIN && stats.health < stats.max_health) 
+    {
+        stats.health = std::min(stats.max_health, stats.health + config::HEALTH_REGEN_RATE * dt);
+        // Mientras regenera, el hambre baja más rápido
+        stats.hunger = std::max(0.0f, stats.hunger - (config::HEALTH_REGEN_HUNGER_MULT - 1.0f) * dt);
+    }
+
+    // Cordura máxima = % de vida actual
+    if (stats.max_health > 0.0f) 
+    {
+        float health_pct = stats.health / stats.max_health;
+        float max_sanity = stats.max_sanity * health_pct;
+        if (stats.sanity > max_sanity) stats.sanity = max_sanity;
     }
 
     if (input_blocked) 
@@ -202,18 +243,6 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
         sprite->setPosition(position);
         return;
     }
-    
-    // Input
-    sf::Vector2f direction(0.0f, 0.0f);
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) direction.y -= 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) direction.y += 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) direction.x -= 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) direction.x += 1.0f;
-    
-    bool is_running = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift);
-    
-    float len = std::sqrt(direction.x * direction.x + direction.y * direction.y);
-    bool is_moving = (len > 0.0f);
     
     if (is_moving) 
     {

@@ -109,6 +109,7 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "difficulty=" << data.difficulty << "\n";
     file << "current_lives=" << data.current_lives << "\n"; 
     file << "story_enabled=" << (data.story_enabled ? "1" : "0") << "\n"; 
+    file << "eco_introduced=" << (data.eco_introduced ? "1" : "0") << "\n"; 
 
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
@@ -136,6 +137,12 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
             file << d.prop_index << ":" << (int)d.state << ":" << d.respawn_at_playtime;
         }
         file << "\n";
+    }
+    file << "[FLOWERS]\n";
+    for (const auto& f : data.dream_flowers) 
+    {
+        file << "flower=" << f.island_id << "," << f.pos_x << "," << f.pos_y 
+             << "," << (f.collected ? "1" : "0") << "," << f.respawn_at << "\n";
     }
     return true;
 }
@@ -166,6 +173,7 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
         if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
         if (line.find("story_enabled=") == 0) out.story_enabled = (line.substr(14) == "1");
+        if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
 
         if (line.find("island=") == 0) 
         {
@@ -208,6 +216,20 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
                 slot.quantity = std::stoi(item.substr(c + 1));
                 out.player_inventory.append(slot);
             }
+        }
+
+        if (line.find("flower=") == 0) 
+        {
+            std::string payload = line.substr(7);
+            std::stringstream ss(payload);
+            std::string item;
+            DreamFlowerSave f;
+            if (std::getline(ss, item, ',')) f.island_id = std::stoi(item);
+            if (std::getline(ss, item, ',')) f.pos_x = std::stof(item);
+            if (std::getline(ss, item, ',')) f.pos_y = std::stof(item);
+            if (std::getline(ss, item, ',')) f.collected = (item == "1");
+            if (std::getline(ss, item, ',')) f.respawn_at = std::stof(item);
+            out.dream_flowers.append(f);
         }
     }
     return true;

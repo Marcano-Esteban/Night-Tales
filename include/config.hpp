@@ -23,6 +23,42 @@ namespace config
     constexpr bool STORY_MARK_TEMPLE_ON_DIALOGUE = true;
 
     // ========================================================================
+    // 1c. Cordura y vidas (v1.1.0)
+    // ========================================================================
+    // Costos de viaje
+    constexpr float CHAIN_SANITY_COST       = 60.0f;   // -60% cordura al cruzar cadena
+    constexpr float CHAIN_HUNGER_COST       = 75.0f;   // -75% hambre al cruzar cadena
+    constexpr float PORTAL_SANITY_COST      = 15.0f;   // -15% cordura al cruzar portal
+    constexpr float PORTAL_HUNGER_COST      = 20.0f;   // -20% hambre al cruzar portal
+    constexpr float MIN_SANITY_AFTER_CROSS  = 5.0f;    // % mínimo restante tras cruzar
+
+    // Cordura
+    constexpr float DAMAGE_SANITY_COST      = 5.0f;    // cordura perdida por golpe
+    constexpr float LOW_HUNGER_THRESHOLD    = 30.0f;   // % hambre bajo el cual baja cordura
+    constexpr float LOW_HUNGER_SANITY_DECAY = 1.0f;    // cordura/s con hambre baja
+
+    // Regeneración de vida
+    constexpr float HEALTH_REGEN_HUNGER_MIN  = 90.0f;  // % hambre mínimo para regenerar
+    constexpr float HEALTH_REGEN_RATE        = 1.0f;   // vida/s mientras regenera
+    constexpr float HEALTH_REGEN_HUNGER_MULT = 2.0f;   // multiplicador de hambre al regenerar
+
+    // Correr
+    constexpr float RUN_HUNGER_MULT          = 2.0f;   // multiplicador de hambre al correr
+    constexpr float NO_RUN_HUNGER_THRESHOLD  = 50.0f;  // % hambre bajo el cual no puedes correr
+
+    // Voz (para v1.1.0)
+    constexpr const char* VOICE_NAME         = "Eco"; 
+
+    // ========================================================================
+    // 1d. Noche y flores de sueño
+    // ========================================================================
+    constexpr float NIGHT_START = 0.6f;                     // inicio noche (time_of_day)
+    constexpr float NIGHT_END   = 0.9f;                     // fin noche
+    constexpr int   DREAM_FLOWER_COUNT = 3;                 // flores simultáneas en el mundo
+    constexpr float DREAM_FLOWER_RESPAWN_DAYS = 1.0f;       // días para respawnear
+    constexpr int   DREAM_FLOWER_MAX_INVENTORY = 3;         // stack máximo en inventario
+
+    // ========================================================================
     // 2. Ventana y HUD
     // ========================================================================
     constexpr int   WINDOW_WIDTH          = 1280;
@@ -34,6 +70,12 @@ namespace config
     constexpr int   MINIMAP_HEIGHT        = 180;
     constexpr float MINIMAP_MAX_EXTENT_MIN = 500.0f;
     constexpr float MINIMAP_ISLAND_MARKER_SIZE = 0.65f;
+
+    // Pensamientos del jugador
+    constexpr float THOUGHT_DURATION = 5.0f;
+    constexpr float THOUGHT_BOX_MAX_WIDTH = 300.0f;   // ancho máximo de la caja
+    constexpr float ECO_COOLDOWN = 60.0f;             // cooldown entre mensajes de Eco 
+
 
     // ========================================================================
     // 2b. Límites de entrada del usuario
@@ -50,7 +92,6 @@ namespace config
     constexpr float PLAYER_RUN_MULTIPLIER    = 1.6f;
     constexpr float PLAYER_CLIMB_DURATION    = 1.5f;   // base escalada
     constexpr float PLAYER_CLIMB_TOP_DURATION = 0.8f;
-    constexpr float PORTAL_SANITY_COST       = 10.0f;  // costo al cruzar
 
     // ========================================================================
     // 4. Jugador — sprites y animación

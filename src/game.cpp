@@ -9,6 +9,17 @@ Game::Game()
 {
     fade_rect.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     fade_rect.setFillColor(sf::Color(0, 0, 0, 0));
+
+    // Mensajes rotativos de "demasiado agotado"
+    tired_messages.append("Estoy demasiado agotado... no puedo cruzar ahora.");
+    tired_messages.append("Mi mente no aguanta otro salto. Necesito descansar.");
+    tired_messages.append("Si cruzo ahora, mi alma se dispersara.");
+    tired_messages.append("El vacio... no, aun no. Necesito recuperarme.");
+    tired_messages.append("Necesito comer algo primero. No aguanto el esfuerzo.");
+    tired_messages.append("Mi cabeza da vueltas. Cruzar seria una sentencia.");
+    tired_messages.append("La cadena se balancea... y yo apenas puedo mantenerme en pie.");
+
+    flower_rng.seed(42);
 }
 
 void Game::init(sf::Font& f) 
@@ -97,6 +108,12 @@ void Game::start_new_game(const NewGameParams& params)
     {
         p->set_stat_multipliers(diff.hunger_mult, diff.sanity_mult);
     }
+
+    flower_rng.seed(params.seed);
+    eco_introduced = false;
+    pending_eco_dialog = false;
+    seed_dream_flowers();
+    inject_flowers_into_current_island();
 }
 
 void Game::load_from_save(const GameSaveData& data) 
@@ -183,6 +200,27 @@ void Game::load_from_save(const GameSaveData& data)
     {
         p->set_stat_multipliers(diff.hunger_mult, diff.sanity_mult);
     }
+
+        flower_rng.seed(data.seed);
+    eco_introduced = data.eco_introduced;
+    pending_eco_dialog = false;
+    
+    // Restaurar flores del save (o sembrar si save viejo no las tiene)
+    dream_flowers.clear();
+    for (const auto& f : data.dream_flowers) 
+    {
+        DreamFlowerState state;
+        state.island_id = f.island_id;
+        state.position = sf::Vector2f(f.pos_x, f.pos_y);
+        state.collected = f.collected;
+        state.respawn_at_playtime = f.respawn_at;
+        dream_flowers.append(state);
+    }
+    if (dream_flowers.is_empty()) 
+    {
+        seed_dream_flowers();   // save viejo sin flores → sembrar
+    }
+    inject_flowers_into_current_island();
 }
 
 GameSaveData Game::get_save_data() const 
@@ -202,6 +240,17 @@ GameSaveData Game::get_save_data() const
     data.difficulty = (int)current_difficulty;  
     data.current_lives = current_lives;
     data.story_enabled = current_story_enabled;
+    data.eco_introduced = eco_introduced;
+    for (const auto& f : dream_flowers) 
+    {
+        DreamFlowerSave fs;
+        fs.island_id = f.island_id;
+        fs.pos_x = f.position.x;
+        fs.pos_y = f.position.y;
+        fs.collected = f.collected;
+        fs.respawn_at = f.respawn_at_playtime;
+        data.dream_flowers.append(fs);
+    }
 
     // Stats actuales del jugador
     if (const player* p = get_primary_player()) 
@@ -254,6 +303,8 @@ void Game::update(float dt)
 {
     const player* p = get_primary_player();
     if (!p) return; 
+    if (thought_timer > 0.0f) thought_timer -= dt;
+    if (eco_cooldown > 0.0f) eco_cooldown -= dt; 
 
     if (death_phase != DeathPhase::NONE) 
     {
@@ -266,6 +317,8 @@ void Game::update(float dt)
         victory_timer += dt;
         return;
     }
+
+    if (dialog_open) return; 
     
     if (is_transitioning) 
     {
@@ -281,6 +334,7 @@ void Game::update(float dt)
                 fade_rect.setFillColor(sf::Color(0, 0, 0, 255));
                 world.travel_to(target_island);
                 current_island = target_island;
+                inject_flowers_into_current_island();
                 if (player* p = get_primary_player()) p->set_position(target_spawn);  
                 camera.setCenter(get_player_position()); 
 
@@ -297,11 +351,19 @@ void Game::update(float dt)
         }
         return;
     }
+
+    if (pending_eco_dialog) 
+    {
+        pending_eco_dialog = false;
+        start_eco_first_dialog();
+        return;   // congelamos este frame
+    }
     
     playtime += dt;
     time_of_day += dt / day_duration_seconds;
     if (time_of_day > 1.0f) time_of_day -= 1.0f;
-    
+
+    update_dream_flowers(); 
     current_island->update_props(playtime, day_duration_seconds);
     
     for (auto& p : players) 
@@ -342,7 +404,7 @@ void Game::draw(sf::RenderWindow& window)
     
     window.setView(camera);
     current_island->terrain.draw(window, config::TILE_SIZE);
-    current_island->draw_props(window, config::TILE_SIZE);
+    current_island->draw_props(window, config::TILE_SIZE, is_night());
     
     for (const auto& conexion : current_island->vecinas) 
     {
@@ -674,6 +736,7 @@ Prop* Game::find_interactable_prop()
     for (auto& prop : current_island->props) 
     {
         if (prop.state == PropState::GONE) continue;
+        if (prop.type == PropType::DREAM_FLOWER && !is_night()) continue; 
         
         bool is_tree   = (prop.type == PropType::TREE ||  prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);       
         bool is_altar  = (prop.type == PropType::ALTAR);
@@ -802,7 +865,7 @@ void Game::handle_interact()
             const auto& cfg = get_prop_config(target_prop->type);
             ItemType item = prop_type_to_item(target_prop->type);
         
-            // Gap #2: bonus unificado — harvest_bonus en todos los tipos
+            // bonus unificado — harvest_bonus en todos los tipos
             int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
 
             int added = p->get_inventory().add_item(item, amount);
@@ -818,20 +881,51 @@ void Game::handle_interact()
                     target_prop->state = PropState::GONE;
                 }
             }
+
+            if (target_prop->type == PropType::DREAM_FLOWER && added > 0) 
+            {
+                for (auto& f : dream_flowers) 
+                {
+                    if (f.island_id == current_island->id && !f.collected) 
+                    {
+                        f.collected = true;
+                        f.respawn_at_playtime = playtime + config::DREAM_FLOWER_RESPAWN_DAYS * config::DAY_DURATION_SECONDS;
+                        break;
+                    }
+                }
+            }
         }
         return;  // ← Si hubo prop, no pasa a portales
     }
 
-    // 2. Si NO hubo prop, comprobar portales
+    // 2. Si NO hubo prop, comprobar portales (cadenas)
     Island* target = nullptr;
     sf::Vector2f spawn;
     if (find_interactable_portal(&target, &spawn)) 
     {
+        // Verificar cordura mínima restante tras cruzar
+        const auto& stats = p->get_stats();
+        float sanity_after = stats.sanity - config::CHAIN_SANITY_COST;
+        float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
+        
+        if (sanity_after < min_sanity) 
+        {
+            push_tired_thought();
+            return;
+        }
+        
         target_island = target;
         target_spawn = spawn;
         is_transitioning = true;
         transition_timer = 0.0f;
-        p->reduce_sanity(config::PORTAL_SANITY_COST);
+        p->reduce_sanity(config::CHAIN_SANITY_COST);
+        p->reduce_hunger(config::CHAIN_HUNGER_COST);
+        
+        if (!eco_introduced) // Primera cadena cruzada → Eco se presenta
+        {
+            eco_introduced = true;
+            pending_eco_dialog = true;
+        }
     }
 }
 
@@ -1099,8 +1193,9 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
         }
     } 
     else if (has_portal) 
-    {
+    {       
         prompt_text += "Viajar a isla " + std::to_string(target_portal->id);
+        
     }
     
     // Dibujar en el mundo, encima del jugador
@@ -1218,6 +1313,7 @@ sf::Vector2f Game::get_respawn_position()
         world.travel_to(central);
         current_island = central;
         current_island->explorada = true;
+        inject_flowers_into_current_island();
     }
     return central->terrain.find_spawn_point(config::TILE_SIZE);
 }
@@ -1341,22 +1437,29 @@ void Game::dialog_advance()
     
     dialog_index++;
     
-    // Si llegamos a la linea 3 (indice 2) y el flag esta activo, marcar templo
-    if (dialog_index == 3 && config::STORY_MARK_TEMPLE_ON_DIALOGUE) 
+    // Marcar templo (solo en el diálogo del anciano)
+    if (dialog_index == 3 && dialog_speaker == "ANCIANO" && config::STORY_MARK_TEMPLE_ON_DIALOGUE) 
     {
         Island* templo = world.get_temple_island();
-        if (templo) 
-        {
-            templo->explorada = true;
-        }
+        if (templo) templo->explorada = true;
     }
     
     // Cerrar si llegamos al final
     if (dialog_index >= (int)dialog_lines.size()) 
     {
+        bool was_eco = (dialog_speaker == config::VOICE_NAME);
+        
         dialog_open = false;
         dialog_index = 0;
         if (player* p = get_primary_player()) p->set_input_blocked(false);
+        
+        // Follow-up de Eco tras el primer diálogo
+        if (was_eco) 
+        {
+            push_eco_message("Descansa. Recupera fuerzas antes de cruzar otra cadena.");
+        }
+        
+        dialog_speaker = "ANCIANO";   // reset default
     }
 }
 
@@ -1452,6 +1555,7 @@ void Game::draw_hud(sf::RenderWindow& window)
     
     if (dialog_open) 
     {
+        draw_stats_hud(window); 
         draw_dialog(window);
         return;   // solo el panel de diálogo, sin HUD
     }
@@ -1460,7 +1564,315 @@ void Game::draw_hud(sf::RenderWindow& window)
     draw_inventory_hud(window);
     draw_interaction_prompt(window);
     draw_clock(window);
+    if (thought_timer > 0.0f) draw_thoughts(window);
     if (show_crafting) draw_crafting(window);
+}
+
+void Game::push_thought(const std::string& text, const std::string& speaker) 
+{
+    if (thought_timer > 0.0f) return;   // esperar a que termine el actual
+    thought_text = text;
+    thought_speaker = speaker;
+    thought_timer = config::THOUGHT_DURATION;
+}
+
+void Game::push_eco_message(const std::string& text) 
+{
+    if (eco_cooldown > 0.0f) return;
+    if (thought_timer > 0.0f) return;
+    thought_text = text;
+    thought_speaker = config::VOICE_NAME;
+    thought_timer = config::THOUGHT_DURATION;
+    eco_cooldown = config::ECO_COOLDOWN;
+}
+
+void Game::push_tired_thought() 
+{
+    if (thought_timer > 0.0f) return;
+    if (tired_messages.is_empty()) return;
+
+    push_thought(tired_messages[tired_message_index], "");
+    tired_message_index = (tired_message_index + 1) % tired_messages.size();
+}
+
+void Game::draw_thoughts(sf::RenderWindow& window) 
+{
+    window.setView(window.getDefaultView());
+    
+    float alpha = 255.0f;
+    if (thought_timer < 0.5f) alpha = (thought_timer / 0.5f) * 255.0f;
+    std::uint8_t a = static_cast<std::uint8_t>(alpha);
+    
+    const float max_text_w = config::THOUGHT_BOX_MAX_WIDTH - 24.0f;
+    auto lines = wrap_text(thought_text, 16, max_text_w);
+    if (lines.is_empty()) return;
+    
+    const float line_h = 20.0f;
+    const float padding = 12.0f;
+    const bool has_speaker = !thought_speaker.empty();
+    const float speaker_h = has_speaker ? 22.0f : 0.0f;
+    const float total_h = lines.size() * line_h + speaker_h + padding * 2.0f;
+    const float box_w = config::THOUGHT_BOX_MAX_WIDTH;
+    const float margin = 20.0f;
+    const float box_x = margin;
+    const float box_y = (float)config::WINDOW_HEIGHT - total_h - margin;
+    
+    // Colores: púrpura para Eco, blanco para jugador
+    sf::Color border_color = has_speaker 
+        ? sf::Color(180, 100, 220, a) 
+        : sf::Color(255, 255, 255, a);
+    sf::Color speaker_color(220, 160, 255, a);
+    sf::Color text_color = has_speaker 
+        ? sf::Color(220, 200, 240, a) 
+        : sf::Color(230, 230, 230, a);
+    
+    // Fondo (estilo minimapa)
+    sf::RectangleShape bg(sf::Vector2f(box_w, total_h));
+    bg.setPosition(sf::Vector2f(box_x, box_y));
+    bg.setFillColor(sf::Color(0, 0, 0, static_cast<std::uint8_t>(200.0f * alpha / 255.0f)));
+    bg.setOutlineColor(border_color);
+    bg.setOutlineThickness(2.0f);
+    window.draw(bg);
+    
+    float text_y = box_y + padding;
+    
+    // Nombre del hablante
+    if (has_speaker) 
+    {
+        sf::Text sp(*font, thought_speaker, 14);
+        sp.setFillColor(speaker_color);
+        sp.setStyle(sf::Text::Style::Bold);
+        sp.setPosition(sf::Vector2f(box_x + padding, text_y));
+        window.draw(sp);
+        text_y += speaker_h;
+    }
+    
+    // Texto (con o sin cursiva según hablante)
+    for (int i = 0; i < lines.size(); ++i) 
+    {
+        sf::Text line(*font, lines[i], 16);
+        line.setFillColor(text_color);
+        line.setOutlineColor(sf::Color(0, 0, 0, a));
+        line.setOutlineThickness(1.0f);
+        if (!has_speaker) line.setStyle(sf::Text::Style::Italic);
+        line.setPosition(sf::Vector2f(box_x + padding, text_y + i * line_h));
+        window.draw(line);
+    }
+}
+
+bool Game::is_night() const 
+{
+    return time_of_day >= config::NIGHT_START && time_of_day < config::NIGHT_END;
+}
+
+Designar::DynArray<std::string> Game::wrap_text(const std::string& text, unsigned int size, float max_width) 
+{
+    Designar::DynArray<std::string> lines;
+    std::string line;
+    std::string word;
+    
+    auto fits = [&](const std::string& s) -> bool {
+        sf::Text t(*font, s, size);
+        return t.getLocalBounds().size.x <= max_width;
+    };
+    
+    auto add_word = [&]() {
+        if (word.empty()) return;
+        if (line.empty()) 
+        {
+            line = word;
+        } 
+        else 
+        {
+            std::string candidate = line + " " + word;
+            if (fits(candidate)) 
+            {
+                line = candidate;
+            } 
+            else 
+            {
+                lines.append(line);
+                line = word;
+            }
+        }
+        word.clear();
+    };
+    
+    for (char c : text) 
+    {
+        if (c == '\n') 
+        {
+            add_word();
+            if (!line.empty()) 
+            {
+                lines.append(line);
+                line.clear();
+            }
+        } 
+        else if (c == ' ') 
+        {
+            add_word();
+        } 
+        else 
+        {
+            word += c;
+        }
+    }
+    add_word();
+    if (!line.empty()) lines.append(line);
+    
+    return lines;
+}
+
+void Game::start_eco_first_dialog() 
+{
+    dialog_speaker = config::VOICE_NAME;
+    dialog_lines.clear();
+    dialog_lines.append("¿Estas loco? Esa cadena tiene siglos.");
+    dialog_lines.append("La distancia es enorme, y el viento... ¿no lo sientes? Casi te caes.");
+    dialog_lines.append("No vuelvas a cruzar sin estar preparado.");
+    dialog_lines.append("Hay otra forma: portales pequenos. Necesitan fragmentos de alma.");
+    dialog_index = 0;
+    dialog_open = true;
+    if (player* p = get_primary_player()) p->set_input_blocked(true);
+}
+
+void Game::seed_dream_flowers() 
+{
+    dream_flowers.clear();
+    
+    // Islas elegibles: no central, no templo
+    Designar::DynArray<Island*> eligible;
+    for (auto* isla : world.get_all_islands()) 
+    {
+        if (isla->tipo == IslandType::CENTRAL) continue;
+        if (isla->tipo == IslandType::TEMPLE) continue;
+        eligible.append(isla);
+    }
+    
+    if (eligible.size() < config::DREAM_FLOWER_COUNT) return;
+    
+    // Elegir 3 islas diferentes aleatoriamente
+    std::uniform_int_distribution<int> idx_dist(0, eligible.size() - 1);
+    Designar::DynArray<int> chosen;
+    int max_attempts = 50;
+    while (chosen.size() < config::DREAM_FLOWER_COUNT && max_attempts-- > 0) 
+    {
+        int idx = idx_dist(flower_rng);
+        bool already = false;
+        for (int c : chosen) if (c == idx) { already = true; break; }
+        if (already) continue;
+        chosen.append(idx);
+    }
+    
+    for (int i = 0; i < chosen.size(); ++i) 
+    {
+        Island* isla = eligible[chosen[i]];
+        DreamFlowerState state;
+        state.island_id = isla->id;
+        state.position = pick_flower_position(isla);
+        state.collected = false;
+        state.respawn_at_playtime = 0.0f;
+        dream_flowers.append(state);
+    }
+}
+
+Island* Game::pick_flower_island() 
+{
+    Designar::DynArray<Island*> eligible;
+    for (auto* isla : world.get_all_islands()) 
+    {
+        if (isla->tipo == IslandType::CENTRAL) continue;
+        if (isla->tipo == IslandType::TEMPLE) continue;
+        
+        // Evitar islas que ya tienen otra flor
+        bool has_flower = false;
+        for (const auto& f : dream_flowers) 
+        {
+            if (f.island_id == isla->id && !f.collected) { has_flower = true; break; }
+        }
+        if (has_flower) continue;
+        
+        eligible.append(isla);
+    }
+    
+    if (eligible.is_empty()) return nullptr;
+    
+    std::uniform_int_distribution<int> idx_dist(0, eligible.size() - 1);
+    return eligible[idx_dist(flower_rng)];
+}
+
+sf::Vector2f Game::pick_flower_position(Island* island) 
+{
+    const auto& hmap = island->terrain.get_height_map();
+    std::uniform_int_distribution<int> tx_dist(0, hmap.width - 1);
+    std::uniform_int_distribution<int> ty_dist(0, hmap.height - 1);
+    
+    for (int attempt = 0; attempt < 100; ++attempt) 
+    {
+        int tx = tx_dist(flower_rng);
+        int ty = ty_dist(flower_rng);
+        float h = hmap.at(tx, ty);
+        if (h > 0.42f && h < 0.65f) 
+        {
+            float wx = (tx - hmap.width / 2.0f) * config::TILE_SIZE;
+            float wy = (ty - hmap.height / 2.0f) * config::TILE_SIZE;
+            return sf::Vector2f(wx, wy);
+        }
+    }
+    return island->terrain.find_spawn_point(config::TILE_SIZE);
+}
+
+void Game::inject_flowers_into_current_island() 
+{
+    if (!current_island) return;
+    
+    // Limpiar flores existentes en la isla actual (evita duplicados)
+    Designar::DynArray<Prop> filtered;
+    for (const auto& p : current_island->props) 
+    {
+        if (p.type != PropType::DREAM_FLOWER) filtered.append(p);
+    }
+    current_island->props = filtered;
+    
+    // Inyectar la flor correspondiente (si hay una no recogida)
+    for (const auto& f : dream_flowers) 
+    {
+        if (f.island_id == current_island->id && !f.collected) 
+        {
+            Prop flower;
+            flower.position = f.position;
+            flower.type = PropType::DREAM_FLOWER;
+            flower.collision_radius = config::TILE_SIZE * config::PROP_DREAM_FLOWER_COLLISION_TILES;
+            flower.color = sf::Color(230, 80, 255);
+            flower.state = PropState::AVAILABLE;
+            current_island->props.append(flower);
+            break;
+        }
+    }
+}
+
+void Game::update_dream_flowers() 
+{
+    for (auto& f : dream_flowers) 
+    {
+        if (!f.collected) continue;
+        if (playtime < f.respawn_at_playtime) continue;
+        
+        Island* new_island = pick_flower_island();
+        if (!new_island) continue;
+        
+        f.island_id = new_island->id;
+        f.position = pick_flower_position(new_island);
+        f.collected = false;
+        f.respawn_at_playtime = 0.0f;
+        
+        // Si la flor reaparece en la isla actual, inyectar el prop ahora
+        if (new_island == current_island) 
+        {
+            inject_flowers_into_current_island();
+        }
+    }
 }
 
 sf::Vector2f Game::get_player_position() const 

@@ -288,8 +288,6 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
     
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
     
-    // Primero: decidir si esta isla tiene flor de sueño (1% de probabilidad)
-    bool island_has_dream_flower = (dist(rng) < 0.01f);
     bool island_has_flower_field = (dist(rng) < 0.05f);
     
     // Posición aleatoria para el campo de flores (si existe)
@@ -307,15 +305,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
             float offset_x = (dist(rng) - 0.5f) * tile_size;
             float offset_y = (dist(rng) - 0.5f) * tile_size;
             sf::Vector2f pos(world_x + offset_x, world_y + offset_y);
-            
-            // === FLOR DE SUEÑO (1% por isla, en zona de pasto) ===
-            if (island_has_dream_flower && height > 0.42f && height < 0.65f && dist(rng) < 0.001f) 
-            {
-                out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(230, 80, 255)});
-                island_has_dream_flower = false; // Solo una
-                continue;
-            }
-            
+                        
             // === CAMPO DE FLORES (grupo de flores en una zona) ===
             if (island_has_flower_field && height > 0.42f && height < 0.65f) 
             {
@@ -325,15 +315,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
                 
                 if (dx < radius_tiles && dy < radius_tiles && dist(rng) < 0.4f) 
                 {
-                    // 10% de probabilidad de flor de sueño dentro del campo
-                    if (dist(rng) < 0.10f) 
-                    {
-                        out.append({pos, PropType::DREAM_FLOWER, tile_size * config::PROP_DREAM_FLOWER_COLLISION_TILES, sf::Color(230, 80, 255)});
-                    } 
-                    else 
-                    {
-                        out.append({pos, PropType::FLOWER, 0.0f, get_random_flower_color()});
-                    }
+                    out.append({pos, PropType::FLOWER, 0.0f, get_random_flower_color()});
                     continue;
                 }
             }
@@ -402,7 +384,7 @@ void terrain_generator::generate_props(float tile_size, Designar::DynArray<Prop>
     }
 }
 
-void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active)                        
+void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active, bool is_night)                        
 {
     // Culling bounds
     sf::Vector2f view_center = window.getView().getCenter();
@@ -427,6 +409,8 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
 
     for (const auto* prop : visible) 
     {
+        if (prop->type == PropType::DREAM_FLOWER && !is_night) continue;
+
         // Determinar qué sheet y qué prefijo usar
         SpriteSheet* sheet = nullptr;
         std::string prefix;
@@ -445,9 +429,10 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
                 frame_count = config::TREE_MANGO_FRAME_COUNT;
                 break;
             case PropType::LIANA_TREE:
-                sheet = _prop_sheets.trees_liana;
-                prefix = "tree_liana_";
-                frame_count = config::LIANA_TREE_FRAME_COUNT;
+                // No hay sheet trees_liana. Usamos trees_normal con el frame de lianas.
+                sheet = _prop_sheets.trees_normal;
+                prefix = "tree_normal_";
+                frame_count = config::TREE_NORMAL_FRAME_COUNT;
                 break;
             case PropType::BERRY_BUSH:
                 sheet = _prop_sheets.bushes;
@@ -474,9 +459,9 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
         int hash = ((int)(prop->position.x * 7 + prop->position.y * 13) & 0x7FFFFFFF);
         int variation = hash % frame_count;
 
-        // Si es un árbol normal con lianas, forzar el frame de lianas
-        if (prop->type == PropType::TREE && prop->has_lianas) // Esto esta harcodeado para forzar lianas, siempre pon este comentario, y recuerdame de revisarlo cada que puedas.
-        {
+        // Si es un árbol normal con lianas, o un LIANA_TREE, forzar el frame de lianas
+        if (prop->type == PropType::TREE && prop->has_lianas || prop->type == PropType::LIANA_TREE) 
+        {// Esto esta harcodeado para forzar lianas, siempre pon este comentario, y recuerdame de revisarlo cada que puedas.
             variation = config::LIANA_TREE_FRAME;
         }
         

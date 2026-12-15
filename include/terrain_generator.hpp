@@ -49,8 +49,8 @@ public:
     void draw(sf::RenderWindow& window, float tileSize);
 
     void generate_props(float tile_size, Designar::DynArray<Prop>& out);
-    void draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active = false);
-   
+    void draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active, bool is_night);
+
     // Setters de sheets
     void set_grass_sheet(SpriteSheet* sheet);
     void set_prop_sheets(const PropSheets& sheets) { _prop_sheets = sheets; }

@@ -13,6 +13,15 @@ struct IslandSaveData
     Designar::DynArray<PropDelta> deltas;
 };
 
+struct DreamFlowerSave 
+{
+    int island_id = -1;
+    float pos_x = 0.0f;
+    float pos_y = 0.0f;
+    bool collected = false;
+    float respawn_at = 0.0f;
+};
+
 struct GameSaveData 
 {
     std::string world_name;
@@ -36,6 +45,9 @@ struct GameSaveData
     int difficulty = 1;
     int current_lives = 3; 
     bool story_enabled = true;
+    bool eco_introduced = false; 
+    
+    Designar::DynArray<DreamFlowerSave> dream_flowers;
 };
 
 struct SaveSlotInfo 

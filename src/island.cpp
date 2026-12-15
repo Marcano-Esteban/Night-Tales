@@ -41,6 +41,7 @@ void Island::unload()
     
     for (int i = 0; i < props.size(); ++i) 
     {
+        if (props[i].type == PropType::DREAM_FLOWER) continue;
         if (props[i].state != PropState::AVAILABLE) 
         {
             prop_deltas.append({i, props[i].state, props[i].respawn_at_playtime});
@@ -198,7 +199,7 @@ void Island::generate_temple_structures()
     }
 }
 
-void Island::draw_props(sf::RenderWindow& window, float tile_size) 
+void Island::draw_props(sf::RenderWindow& window, float tile_size, bool is_night) 
 {
     bool altar_active = false;
     for (const auto& p : props) 
@@ -209,7 +210,7 @@ void Island::draw_props(sf::RenderWindow& window, float tile_size)
             break;
         }
     }
-    terrain.draw_props(window, props, tile_size, altar_active);
+    terrain.draw_props(window, props, tile_size, altar_active, is_night);
 }
 
 void Island::add_child(Island* child) 

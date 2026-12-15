@@ -78,20 +78,28 @@ public:
     bool try_climb(Prop* tree);
     bool eat_first_food();
     void add_hunger(float amount) { stats.hunger = std::min(stats.max_hunger, stats.hunger + amount); }
+    void reduce_hunger(float amount) { stats.hunger = std::max(0.0f, stats.hunger - amount); }
     void add_sanity(float amount) { stats.sanity = std::min(stats.max_sanity, stats.sanity + amount); }
-    void damage(float amount) { stats.health = std::max(0.0f, stats.health - amount); }
+
+    void damage(float amount) 
+    {
+        stats.health = std::max(0.0f, stats.health - amount);
+        stats.sanity = std::max(0.0f, stats.sanity - config::DAMAGE_SANITY_COST);
+    }
+
     void reduce_sanity(float amount) { stats.sanity = std::max(0.0f, stats.sanity - amount); }
 
     void set_input_blocked(bool blocked) { input_blocked = blocked; }
     bool is_input_blocked() const { return input_blocked; }
-    
     UniqueAbility get_unique_ability() const;
+
     void set_stat_multipliers(float hunger, float sanity) 
     {
         hunger_mult = hunger;
         sanity_mult = sanity;
     }
-    bool is_dead() const { return stats.health <= 0.0f; }
+
+    bool is_dead() const { return stats.health <= 0.0f || stats.sanity <= 0.0f; }
     void respawn(sf::Vector2f pos, float stat_pct);
     void set_stats(float health, float hunger, float sanity); 
 };

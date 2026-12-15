@@ -92,6 +92,27 @@ private:
     Designar::DynArray<std::string> dialog_lines;
     std::string dialog_speaker = "ANCIANO";
 
+    // === Pensamientos del jugador ===
+    std::string thought_text;
+    float thought_timer = 0.0f;
+    Designar::DynArray<std::string> tired_messages;   // ← NUEVO
+    int tired_message_index = 0;    
+    std::string thought_speaker;         // ← NUEVO: vacío = jugador, "Eco" = Eco
+    float eco_cooldown = 0.0f;     
+    
+    bool eco_introduced = false;         // ← NUEVO
+    bool pending_eco_dialog = false; 
+
+    struct DreamFlowerState {
+        int island_id = -1;
+        sf::Vector2f position = {0.0f, 0.0f};
+        bool collected = false;
+        float respawn_at_playtime = 0.0f;
+    };
+    Designar::DynArray<DreamFlowerState> dream_flowers;
+    std::mt19937 flower_rng;
+
+
     void draw_clock(sf::RenderWindow& window);
     
     sf::RenderTexture minimap_texture;
@@ -102,14 +123,23 @@ private:
     player* get_primary_player() { return players.is_empty() ? nullptr : &players[0]; }
     const player* get_primary_player() const { return players.is_empty() ? nullptr : &players[0]; }
     void draw_dialog(sf::RenderWindow& window);   
-    void build_elder_dialogue();                   
+    void build_elder_dialogue();     
+    void draw_thoughts(sf::RenderWindow& window);           
 
     void draw_debug_overlays(sf::RenderWindow& window);
     void draw_crafting(sf::RenderWindow& window);
     void draw_death_screen(sf::RenderWindow& window);
     sf::Vector2f get_respawn_position();  
     void draw_victory_screen(sf::RenderWindow& window);  
-    bool is_altar_activated() const;                      
+    bool is_altar_activated() const;            
+    
+    void start_eco_first_dialog();                             
+    void seed_dream_flowers();                             
+    void inject_flowers_into_current_island();             
+    void update_dream_flowers();                              
+    Island* pick_flower_island();                            
+    sf::Vector2f pick_flower_position(Island* island);       
+    Designar::DynArray<std::string> wrap_text(const std::string& text,  unsigned int size,float max_width); 
 
 public:
     Game();
@@ -154,6 +184,10 @@ public:
     bool is_game_over() const { return death_phase == DeathPhase::GAME_OVER; }
     void continue_after_death();
     bool is_victory_screen() const { return victory_phase; }
-    bool is_dialog_open() const { return dialog_open; }   // ← NUEVO
-    void dialog_advance();                                // ← NUEVO
+    bool is_dialog_open() const { return dialog_open; }   
+    void dialog_advance();                               
+    void push_thought(const std::string& text, const std::string& speaker = "");
+    void push_tired_thought(); 
+    bool is_night() const;                                      
+    void push_eco_message(const std::string& text);            
 };

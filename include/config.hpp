@@ -56,7 +56,6 @@ namespace config
     constexpr float NIGHT_END   = 0.9f;                     // fin noche
     constexpr int   DREAM_FLOWER_COUNT = 3;                 // flores simultáneas en el mundo
     constexpr float DREAM_FLOWER_RESPAWN_DAYS = 1.0f;       // días para respawnear
-    constexpr int   DREAM_FLOWER_MAX_INVENTORY = 3;         // stack máximo en inventario
 
     // ========================================================================
     // 2. Ventana y HUD

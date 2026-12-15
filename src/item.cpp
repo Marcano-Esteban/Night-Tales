@@ -10,7 +10,7 @@ const ItemDef& get_item_def(ItemType type)
         { "Mora",          50, 15.0f,  5.0f },   // Comestible
         { "Mango",         10, 30.0f, 10.0f },   // Comestible
         { "Liana",         15,  0.0f,  0.0f },
-        { "Flor de sueño",  5,  0.0f,  0.0f },
+        { "Flor de sueño",  3,  0.0f,  0.0f },
         { "Pico de piedra", 1,  0.0f,  0.0f },   // no apilable, no comestible
         { "Cuchillo",       1,  0.0f,  0.0f },   // no apilable, no comestible
     };

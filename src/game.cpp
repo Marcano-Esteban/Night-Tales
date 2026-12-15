@@ -860,11 +860,33 @@ void Game::handle_interact()
                 }
             }
         }
-        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH ||  target_prop->type == PropType::DREAM_FLOWER)         
+        else if (target_prop->type == PropType::DREAM_FLOWER)
+        {
+            // Flor de sueño: SIEMPRE 1, sin bonus de recolección.
+            // Es un ítem especial (1 por gema, 3 en el mundo, cooldown de 1 día).
+            int added = p->get_inventory().add_item(ItemType::DREAM_FLOWER, 1);
+            if (added > 0) 
+            {
+                target_prop->state = PropState::GONE;
+        
+                // Actualizar dream_flowers: marcar como recogida y programar respawn
+                for (auto& f : dream_flowers) 
+                {
+                    if (f.island_id == current_island->id && !f.collected && f.position == target_prop->position)
+                    {
+                        f.collected = true;
+                        f.respawn_at_playtime = playtime + config::DREAM_FLOWER_RESPAWN_DAYS * config::DAY_DURATION_SECONDS;
+                        break;
+                    }
+                }
+
+            }
+        }
+        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH)      
         {
             const auto& cfg = get_prop_config(target_prop->type);
             ItemType item = prop_type_to_item(target_prop->type);
-        
+
             // bonus unificado — harvest_bonus en todos los tipos
             int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
 
@@ -879,19 +901,6 @@ void Game::handle_interact()
                 else 
                 {
                     target_prop->state = PropState::GONE;
-                }
-            }
-
-            if (target_prop->type == PropType::DREAM_FLOWER && added > 0) 
-            {
-                for (auto& f : dream_flowers) 
-                {
-                    if (f.island_id == current_island->id && !f.collected) 
-                    {
-                        f.collected = true;
-                        f.respawn_at_playtime = playtime + config::DREAM_FLOWER_RESPAWN_DAYS * config::DAY_DURATION_SECONDS;
-                        break;
-                    }
                 }
             }
         }

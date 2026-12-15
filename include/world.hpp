@@ -7,7 +7,8 @@ enum class LayoutStyle
 {
     PARENT_RADIAL,     // Alrededor del padre (con jitter)
     CENTER_RADIAL,     // Anillos concéntricos desde el centro
-    RANDOM_SCATTER     // Archipiélago aleatorio
+    RANDOM_SCATTER,     // Archipiélago aleatorio
+    HEX_GRID 
 };
 
 enum class ConnectionStyle 
@@ -22,6 +23,7 @@ enum class ConnectionStyle
 class World {
 private:
     Designar::DynArray<Island*> all_islands;
+    Designar::DynArray<sf::Vector2i> hex_coords;
     Island* central;
     Island* current;
     int next_island_id;
@@ -32,14 +34,18 @@ private:
 
     // === Layouts (asignan posiciones) ===
     void layout_parent_radial();
-    void layout_center_radial();       // TODO: paso 4
-    void layout_random_scatter();      // TODO: paso 5
+    void layout_center_radial();      
+    void layout_random_scatter();   
 
     // === Conexiones (rellenan vecinas) ===
     void connect_tree_only();
-    void add_shortcuts(float max_distance, float probability);   // TODO: paso 4
-    void add_ring_connections(float probability);                 // TODO: paso 4
-    void connect_proximity(float max_distance, float probability);// TODO: paso 5
+    void add_shortcuts(float max_distance, float probability);   
+    void add_ring_connections(float probability);                
+    void connect_proximity(float max_distance, float probability);
+
+    void layout_hex_grid();
+    void connect_hex_grid(float probability);
+
 
 public:
     World();
@@ -52,4 +58,11 @@ public:
     const Designar::DynArray<Island*>& get_all_islands() const;
     Island* get_current_island() { return current; } 
     int get_current_id() const { return current ? current->id : -1; }
+    
+    Island* get_central_island() { return central; }
+    const Island* get_central_island() const { return central; }
+    
+    // Isla del templo (o nullptr si no existe)
+    Island* get_temple_island();
+    const Island* get_temple_island() const;
 };

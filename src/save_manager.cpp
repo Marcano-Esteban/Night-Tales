@@ -16,7 +16,9 @@ SaveManager::SaveManager(const std::string& dir) : saves_dir(dir)
 
 std::string SaveManager::get_path(const std::string& filename) const 
 {
-    return saves_dir + filename + ".save";
+    std::filesystem::path p(saves_dir);
+    p /= (filename + ".save");
+    return p.string();
 }
 
 std::string SaveManager::sanitize_name(const std::string& name) 
@@ -50,12 +52,12 @@ bool SaveManager::world_name_exists(const std::string& world_name) const
 
 bool SaveManager::delete_save(const std::string& filename) 
 {
-    return std::remove(get_path(filename).c_str()) == 0;
+    return std::filesystem::remove(get_path(filename));
 }
 
-std::vector<SaveSlotInfo> SaveManager::list_saves() const 
+Designar::DynArray<SaveSlotInfo> SaveManager::list_saves() const 
 {
-    std::vector<SaveSlotInfo> saves;
+    Designar::DynArray<SaveSlotInfo> saves;
     if (!fs::exists(saves_dir)) return saves;
 
     for (const auto& entry : fs::directory_iterator(saves_dir)) 
@@ -77,7 +79,7 @@ std::vector<SaveSlotInfo> SaveManager::list_saves() const
             if (line.find("game_time=") == 0) info.game_time = std::stof(line.substr(10));
             if (line.find("playtime=") == 0) info.playtime_seconds = std::stof(line.substr(9));
         }
-        saves.push_back(info);
+        saves.append(info);
     }
 
     // Ordenar por last_played (más reciente primero)
@@ -95,6 +97,7 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
 
     file << "[WORLD]\n";
     file << "name=" << data.world_name << "\n";
+    file << "player_name=" << data.player_name << "\n"; 
     file << "seed=" << data.seed << "\n";
     file << "layout=" << data.layout_style << "\n";           
     file << "connection=" << data.connection_style << "\n";
@@ -103,10 +106,25 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "playtime=" << data.playtime_seconds << "\n";
     file << "last_played=" << data.last_played << "\n";
     file << "character=" << data.character_type << "\n";
+    file << "difficulty=" << data.difficulty << "\n";
+    file << "current_lives=" << data.current_lives << "\n"; 
+    file << "story_enabled=" << (data.story_enabled ? "1" : "0") << "\n"; 
+    file << "eco_introduced=" << (data.eco_introduced ? "1" : "0") << "\n"; 
 
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
     file << "pos_y=" << data.player_position.y << "\n";
+    file << "health=" << data.player_health << "\n"; 
+    file << "hunger=" << data.player_hunger << "\n";  
+    file << "sanity=" << data.player_sanity << "\n"; 
+    file << "inventory=";
+    for (int i = 0; i < data.player_inventory.size(); ++i) 
+    {
+        const auto& s = data.player_inventory[i];
+        if (i > 0) file << ";";
+        file << (int)s.type << ":" << s.quantity;
+    }
+    file << "\n";
 
     file << "[ISLANDS]\n";
     for (const auto& isla : data.islands) 
@@ -120,6 +138,12 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
         }
         file << "\n";
     }
+    file << "[FLOWERS]\n";
+    for (const auto& f : data.dream_flowers) 
+    {
+        file << "flower=" << f.island_id << "," << f.pos_x << "," << f.pos_y 
+             << "," << (f.collected ? "1" : "0") << "," << f.respawn_at << "\n";
+    }
     return true;
 }
 
@@ -132,15 +156,24 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
     while (std::getline(file, line)) 
     {
         if (line.find("name=") == 0) out.world_name = line.substr(5);
+        if (line.find("player_name=") == 0) out.player_name = line.substr(12);  
         if (line.find("seed=") == 0) out.seed = std::stoul(line.substr(5));
         if (line.find("layout=") == 0) out.layout_style = std::stoi(line.substr(7));
         if (line.find("connection=") == 0) out.connection_style = std::stoi(line.substr(11)); 
         if (line.find("current_island=") == 0) out.current_island_id = std::stoi(line.substr(15));
         if (line.find("game_time=") == 0) out.time_of_day = std::stof(line.substr(10));
         if (line.find("playtime=") == 0) out.playtime_seconds = std::stof(line.substr(9));
+
         if (line.find("pos_x=") == 0) out.player_position.x = std::stof(line.substr(6));
         if (line.find("pos_y=") == 0) out.player_position.y = std::stof(line.substr(6));
+        if (line.find("health=") == 0) out.player_health = std::stof(line.substr(7)); 
+        if (line.find("hunger=") == 0) out.player_hunger = std::stof(line.substr(7)); 
+        if (line.find("sanity=") == 0) out.player_sanity = std::stof(line.substr(7));
         if (line.find("character=") == 0) out.character_type = std::stoi(line.substr(10));
+        if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
+        if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
+        if (line.find("story_enabled=") == 0) out.story_enabled = (line.substr(14) == "1");
+        if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
 
         if (line.find("island=") == 0) 
         {
@@ -167,6 +200,36 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
                 isla.deltas.append(d);
             }
             out.islands.append(isla);
+        }
+
+        if (line.find("inventory=") == 0) 
+        {
+            std::string payload = line.substr(10);
+            std::stringstream ss(payload);
+            std::string item;
+            while (std::getline(ss, item, ';')) 
+            {
+                if (item.empty()) continue;
+                auto c = item.find(':');
+                InventorySlot slot;
+                slot.type = (ItemType)std::stoi(item.substr(0, c));
+                slot.quantity = std::stoi(item.substr(c + 1));
+                out.player_inventory.append(slot);
+            }
+        }
+
+        if (line.find("flower=") == 0) 
+        {
+            std::string payload = line.substr(7);
+            std::stringstream ss(payload);
+            std::string item;
+            DreamFlowerSave f;
+            if (std::getline(ss, item, ',')) f.island_id = std::stoi(item);
+            if (std::getline(ss, item, ',')) f.pos_x = std::stof(item);
+            if (std::getline(ss, item, ',')) f.pos_y = std::stof(item);
+            if (std::getline(ss, item, ',')) f.collected = (item == "1");
+            if (std::getline(ss, item, ',')) f.respawn_at = std::stof(item);
+            out.dream_flowers.append(f);
         }
     }
     return true;

@@ -1,4 +1,7 @@
 #pragma once
+
+#include <random>
+#include <cmath>
 #include "terrain_generator.hpp"
 #include "prop.hpp" 
 
@@ -55,8 +58,10 @@ public:
     void load();
     void unload();
     void update_props(float playtime, float day_duration);
-    void draw_props(sf::RenderWindow& window, float tile_size);
+    void draw_props(sf::RenderWindow& window, float tile_size, bool is_night);
     
     void add_child(Island* child);
     void add_neighbor(Island* neighbor, const Conexion& conexion);
+    void generate_village_structures();
+    void generate_temple_structures();  
 };

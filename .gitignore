@@ -1,5 +1,6 @@
 # Binarios
 TerrainGenerator
+tests_runner
 *.exe
 *.o
 *.out

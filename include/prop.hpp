@@ -4,14 +4,20 @@
 
 enum class PropType 
 {
-    TREE,           // Árbol normal (ramas)
-    MANGO_TREE,     // Árbol de mango
-    LIANA_TREE,     // Árbol con lianas
-    FLOWER,         // Flor decorativa
-    DREAM_FLOWER,   // Flor de sueño (rara)
-    STONE,          // Piedra
-    LARGE_ROCK,     // Roca grande
-    BERRY_BUSH,     // Arbusto de moras
+    TREE,
+    MANGO_TREE,
+    LIANA_TREE,
+    FLOWER,
+    DREAM_FLOWER,
+    STONE,
+    LARGE_ROCK,
+    BERRY_BUSH,
+    HOUSE, 
+    ALTAR,        
+    DREAM_PORTAL, 
+    ELDER, 
+    // TODO: si en el futuro se necesitan interiores de casas,
+    // migrar a un sistema Structure con on_enter().
 };
 
 enum class PropState 
@@ -37,6 +43,8 @@ struct Prop
 
     PropState state = PropState::AVAILABLE;
     float respawn_at_playtime = 0.0f; 
+
+    bool has_lianas = false;
 };
 
 // Configuración por tipo (la "tabla" que permite extensibilidad)
@@ -45,7 +53,7 @@ struct PropConfig
     float respawn_days;       // 0.0 = no renovable
     int harvest_amount;       // Cuánto recurso da
     const char* resource;     // "madera", "piedra", "baya"
-    float render_radius;
+    float render_radius;      // reservado para futuro (visual/debug)
 };
 
 const PropConfig& get_prop_config(PropType type);

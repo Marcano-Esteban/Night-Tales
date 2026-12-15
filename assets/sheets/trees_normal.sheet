@@ -1,0 +1,17 @@
+[SHEET]
+name=trees_normal
+image=assets/sprites/props/trees_normal.png
+
+[FRAMES]
+tree_normal_0=82,20,230,252
+tree_normal_1=372,21,233,251
+tree_normal_2=668,20,228,252
+tree_normal_3=960,20,197,252
+tree_normal_4=95,304,195,233
+tree_normal_5=377,298,216,240
+tree_normal_6=688,294,171,246
+tree_normal_7=971,319,180,218
+tree_normal_8=94,570,203,229
+tree_normal_9=388,580,170,219
+tree_normal_10=639,553,267,247
+tree_normal_11=978,579,152,220

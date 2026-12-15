@@ -1,9 +1,9 @@
 #pragma once
 #include <array.hpp>
 #include <string>
-#include <vector>
 #include <ctime>
 #include <SFML/System/Vector2.hpp>
+#include "inventory.hpp" 
 #include "prop.hpp"
 
 struct IslandSaveData 
@@ -13,19 +13,41 @@ struct IslandSaveData
     Designar::DynArray<PropDelta> deltas;
 };
 
+struct DreamFlowerSave 
+{
+    int island_id = -1;
+    float pos_x = 0.0f;
+    float pos_y = 0.0f;
+    bool collected = false;
+    float respawn_at = 0.0f;
+};
+
 struct GameSaveData 
 {
     std::string world_name;
+    std::string player_name = "Sonador"; 
     unsigned int seed = 0;
     int current_island_id = 0;
     float time_of_day = 0.25f;
     float playtime_seconds = 0.0f;
     long long last_played = 0;
     sf::Vector2f player_position = {0.0f, 0.0f};
+
+    float player_health = -1.0f; 
+    float player_hunger = -1.0f; 
+    float player_sanity = -1.0f; 
+
     Designar::DynArray<IslandSaveData> islands;
+    Designar::DynArray<InventorySlot> player_inventory;
     int layout_style = 0;
     int connection_style = 0;
     int character_type = 0; 
+    int difficulty = 1;
+    int current_lives = 3; 
+    bool story_enabled = true;
+    bool eco_introduced = false; 
+    
+    Designar::DynArray<DreamFlowerSave> dream_flowers;
 };
 
 struct SaveSlotInfo 
@@ -43,7 +65,7 @@ class SaveManager
 public:
     SaveManager(const std::string& dir = "saves/");
 
-    std::vector<SaveSlotInfo> list_saves() const;
+    Designar::DynArray<SaveSlotInfo> list_saves() const;
     bool world_name_exists(const std::string& world_name) const;
     bool delete_save(const std::string& filename);
     std::string get_path(const std::string& filename) const;

@@ -21,7 +21,10 @@ void Island::load()
 
     terrain.generate_props(config::TILE_SIZE, this->props);
     generate_village_structures();
-    generate_temple_structures(); 
+    generate_temple_structures();
+    creature_manager.clear();
+    creature_manager.generate_for_island(semilla, terrain.get_height_map(), config::TILE_SIZE, tipo == IslandType::CENTRAL, tipo == IslandType::TEMPLE);                            
+
     for (const auto& delta : prop_deltas) 
     {
         if (delta.prop_index < props.size()) 
@@ -48,6 +51,7 @@ void Island::unload()
         }
     }
     props.clear();
+    creature_manager.clear();
     terrain.clear();
     is_loaded = false;
 }
@@ -223,4 +227,15 @@ void Island::add_child(Island* child)
 void Island::add_neighbor(Island* neighbor, const Conexion& conexion) 
 {
     vecinas.append(conexion);
+}
+
+void Island::update_creatures(float dt, float playtime, player& player_ref, bool is_night) 
+{
+    creature_manager.update(dt, playtime, player_ref, terrain.get_height_map(), config::TILE_SIZE, is_night);
+                             
+}
+
+void Island::draw_creatures(sf::RenderWindow& window, float playtime) 
+{
+    creature_manager.draw(window, playtime);
 }

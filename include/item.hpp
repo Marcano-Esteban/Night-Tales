@@ -3,14 +3,16 @@
 enum class ItemType 
 {
     NONE = 0,
-    WOOD_BRANCH,    // Rama
-    STONE,          // Piedra
-    BERRY,          // Mora
-    MANGO,          // Mango 
-    LIANA,          // Liana 
-    DREAM_FLOWER,   // Flor de sueño
-    STONE_PICKAXE,   // ← nuevo
-    STONE_KNIFE,     // ← nuevo
+    WOOD_BRANCH,    
+    STONE,         
+    BERRY,         
+    MANGO,        
+    LIANA,        
+    DREAM_FLOWER,  
+    STONE_PICKAXE,  
+    STONE_KNIFE,    
+    STONE_SPEAR,        
+    SOUL_FRAGMENT, 
     ITEM_COUNT
 };
 

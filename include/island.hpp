@@ -4,6 +4,7 @@
 #include <cmath>
 #include "terrain_generator.hpp"
 #include "prop.hpp" 
+#include "creature.hpp"
 
 enum class IslandType { CENTRAL, VILLAGE, TEMPLE, RANDOM };
 enum class ConnectionType { CHAIN, PORTAL };
@@ -26,6 +27,9 @@ struct Conexion
     sf::Vector2f position;      // Dónde está la conexión en esta isla
     float radius;               // Radio de interacción
     sf::Vector2f spawn_position;// Dónde aparece el jugador al cruzar
+    bool portal_active = false;
+    float portal_expires_at = 0.0f;
+    
 };
 
 class Island 
@@ -54,11 +58,14 @@ public:
 
     Designar::DynArray<Prop> props;           // Solo cuando is_loaded
     Designar::DynArray<PropDelta> prop_deltas; // Siempre (persiste)
+    CreatureManager creature_manager;
     
     void load();
     void unload();
     void update_props(float playtime, float day_duration);
     void draw_props(sf::RenderWindow& window, float tile_size, bool is_night);
+    void update_creatures(float dt, float playtime, player& player_ref, bool is_night);
+    void draw_creatures(sf::RenderWindow& window, float playtime);  
     
     void add_child(Island* child);
     void add_neighbor(Island* neighbor, const Conexion& conexion);

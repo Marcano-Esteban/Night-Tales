@@ -82,14 +82,16 @@ void player::update_animation(float dt)
     apply_frame();
 }
 
-bool player::is_valid_position(float x, float y, const height_map& map, float tile_size, const Designar::DynArray<Prop>& props)                         
-{
+bool player::is_valid_position(float x, float y, const height_map& map, float tile_size, 
+                                const Designar::DynArray<Prop>& props, const Designar::DynArray<Creature>& creatures)
+{                   
     int tile_x = static_cast<int>(x / tile_size + map.width / 2.0f);
     int tile_y = static_cast<int>(y / tile_size + map.height / 2.0f);
     
     if (tile_x < 0 || tile_x >= map.width || tile_y < 0 || tile_y >= map.height) return false;
     if (map.at(tile_x, tile_y) <= 0.35f) return false;
     
+    // Colisión con props (existente)
     for (const auto& prop : props) 
     {
         bool is_tree = (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);
@@ -110,11 +112,27 @@ bool player::is_valid_position(float x, float y, const height_map& map, float ti
             if (std::sqrt(dx*dx + dy*dy) < radius + prop.collision_radius) return false;
         }
     }
+    
+    // Colisión con criaturas (NUEVO): solo sombras vivas
+    for (const auto& c : creatures) 
+    {
+        if (c.dead) continue;
+        if (c.type != CreatureType::SHADOW) continue;
+        
+        float dx = x - c.position.x;
+        float dy = y - c.position.y;
+        if (std::sqrt(dx*dx + dy*dy) < radius + c.get_radius()) return false;
+    }
+    
     return true;
 }
 
-void player::update(float dt, float playtime, const height_map& map, float tile_size, Designar::DynArray<Prop>& props)                
+void player::update(float dt, float playtime, const height_map& map, float tile_size, 
+                    Designar::DynArray<Prop>& props, const Designar::DynArray<Creature>& creatures)                           
 {
+    if (attack_cooldown > 0.0f) attack_cooldown -= dt;
+    if (attack_anim_timer > 0.0f) attack_anim_timer -= dt;
+
     // ===== ESTADOS DE ESCALADA =====
     if (state == PlayerState::CLIMBING) 
     {
@@ -128,6 +146,48 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
             state = PlayerState::AT_TOP;
             climb_timer = 0.0f;
             sprite->setColor(sf::Color(255, 255, 255, 0));
+        }
+        sprite->setPosition(position);
+        return;
+    }
+
+    if (state == PlayerState::HARVESTING) 
+    {
+        harvest_timer += dt;
+        
+        if (harvest_timer >= harvest_duration) 
+        {
+            if (harvest_target) 
+            {
+                const auto& cfg = get_prop_config(harvest_target->type);
+                ItemType item = prop_type_to_item(harvest_target->type);
+                
+                // La flor de sueño NO recibe harvest_bonus (es ítem especial).
+                // Káiser con bonus +2 daría 3 flores de 1 recolección. No queremos eso.
+                int amount = cfg.harvest_amount;
+                if (harvest_target->type != PropType::DREAM_FLOWER) 
+                {
+                    amount += get_character_def(character).harvest_bonus;
+                }
+                
+                int added = inventory.add_item(item, amount);
+                if (added > 0) 
+                {
+                    if (cfg.respawn_days > 0.0f) 
+                    {
+                        harvest_target->state = PropState::DEPLETED;
+                        harvest_target->respawn_at_playtime = playtime + cfg.respawn_days * config::DAY_DURATION_SECONDS;
+                    } 
+                    else 
+                    {
+                        harvest_target->state = PropState::GONE;
+                    }
+                }
+            }
+            state = PlayerState::NORMAL;
+            harvest_target = nullptr;
+            harvest_timer = 0.0f;
+            harvest_duration = 0.0f;
         }
         sprite->setPosition(position);
         return;
@@ -248,6 +308,7 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     {
         direction.x /= len;
         direction.y /= len;
+        last_move_direction = direction;
         
         if (is_running) 
         {
@@ -270,11 +331,11 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
     if (is_running && is_moving) current_speed *= config::PLAYER_RUN_MULTIPLIER;
     
     float nx = position.x + direction.x * current_speed * dt;
-    if (is_valid_position(nx, position.y, map, tile_size, props)) position.x = nx;
+    if (is_valid_position(nx, position.y, map, tile_size, props, creatures)) position.x = nx;
     
     float ny = position.y + direction.y * current_speed * dt;
-    if (is_valid_position(position.x, ny, map, tile_size, props)) position.y = ny;
-    
+    if (is_valid_position(position.x, ny, map, tile_size, props, creatures)) position.y = ny;
+
     // can_walk
     int tx = static_cast<int>(position.x / tile_size + map.width / 2.0f);
     int ty = static_cast<int>(position.y / tile_size + map.height / 2.0f);
@@ -349,6 +410,31 @@ void player::respawn(sf::Vector2f pos, float stat_pct)
     }
 }
 
+bool player::try_harvest(Prop* prop, float duration) 
+{
+    if (state != PlayerState::NORMAL) return false;
+    if (!prop) return false;
+    if (prop->state == PropState::GONE) return false;
+    
+    // Verificar que cabe en el inventario ANTES de empezar la animación.
+    // Si no cabe, no tiene sentido hacer al jugador esperar 2 segundos para nada.
+    const auto& cfg = get_prop_config(prop->type);
+    ItemType item = prop_type_to_item(prop->type);
+    int amount = cfg.harvest_amount;
+    if (prop->type != PropType::DREAM_FLOWER) 
+    {
+        amount += get_character_def(character).harvest_bonus;
+    }
+    if (inventory.free_space_for(item, amount) < amount) return false;
+    
+    // Todo listo: iniciar animación
+    harvest_target = prop;
+    harvest_timer = 0.0f;
+    harvest_duration = duration;
+    state = PlayerState::HARVESTING;
+    set_animation("idle");
+    return true;
+}
 void player::set_stats(float health, float hunger, float sanity) 
 {
     stats.health = std::max(0.0f, std::min(stats.max_health, health));

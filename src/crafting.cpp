@@ -35,6 +35,13 @@ void CraftingManager::load_default_recipes()
         ItemType::STONE_KNIFE, 1,
         { {ItemType::STONE, 2}, {ItemType::WOOD_BRANCH, 1} }
     ));
+
+    recipes.append(make_recipe(
+        "Lanza de piedra",
+        "Arma fuerte. Golpea duro pero lento.",
+        ItemType::STONE_SPEAR, 1,
+        { {ItemType::STONE, 2}, {ItemType::WOOD_BRANCH, 2} }
+    ));
 }
 
 const Recipe* CraftingManager::get_recipe(int index) const 

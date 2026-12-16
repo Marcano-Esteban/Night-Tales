@@ -63,7 +63,7 @@ private:
     
     void draw_map(sf::RenderWindow& window, bool fullscreen);
     Prop* find_interactable_prop();
-    bool  find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn);
+    bool find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn, Conexion** out_conn = nullptr);
 
     void draw_inventory_hud(sf::RenderWindow& window);
     void draw_stats_hud(sf::RenderWindow& window);
@@ -158,6 +158,7 @@ public:
     void draw_day_night_overlay(sf::RenderWindow& window);
     void handle_eat();
     void handle_interact();
+    void handle_attack();
     float get_playtime() const { return playtime; }
     
     void toggle_big_map() { show_big_map = !show_big_map; }

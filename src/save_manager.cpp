@@ -138,6 +138,17 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
         }
         file << "\n";
     }
+
+    file << "[PORTALS]\n";
+    for (const auto& isla : data.islands) 
+    {
+        for (const auto& ps : isla.portals) 
+        {
+            file << "portal=" << isla.id << "," << ps.destino_id << ","
+                 << (ps.active ? "1" : "0") << "," << ps.expires_at << "\n";
+        }
+    }
+
     file << "[FLOWERS]\n";
     for (const auto& f : data.dream_flowers) 
     {
@@ -200,6 +211,33 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
                 isla.deltas.append(d);
             }
             out.islands.append(isla);
+        }
+
+        if (line.find("portal=") == 0) 
+        {
+            std::string payload = line.substr(7);
+            std::stringstream ss(payload);
+            std::string item;
+            int from_id = 0, to_id = 0;
+            bool active = false;
+            float expires = 0.0f;
+            if (std::getline(ss, item, ',')) from_id = std::stoi(item);
+            if (std::getline(ss, item, ',')) to_id = std::stoi(item);
+            if (std::getline(ss, item, ',')) active = (item == "1");
+            if (std::getline(ss, item, ',')) expires = std::stof(item);
+            
+            for (auto& isla : out.islands) 
+            {
+                if (isla.id == from_id) 
+                {
+                    PortalSave ps;
+                    ps.destino_id = to_id;
+                    ps.active = active;
+                    ps.expires_at = expires;
+                    isla.portals.append(ps);
+                    break;
+                }
+            }
         }
 
         if (line.find("inventory=") == 0) 

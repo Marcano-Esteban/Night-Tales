@@ -6,11 +6,19 @@
 #include "inventory.hpp" 
 #include "prop.hpp"
 
+struct PortalSave 
+{
+    int destino_id = -1;
+    bool active = false;
+    float expires_at = 0.0f;
+};
+
 struct IslandSaveData 
 {
     int id;
     bool explorada;
     Designar::DynArray<PropDelta> deltas;
+    Designar::DynArray<PortalSave> portals; 
 };
 
 struct DreamFlowerSave 

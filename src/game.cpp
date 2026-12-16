@@ -142,6 +142,21 @@ void Game::load_from_save(const GameSaveData& data)
             {
                 isla->explorada = isla_save.explorada;
                 isla->prop_deltas = isla_save.deltas;
+                
+                // Restaurar portales activos
+                for (const auto& ps : isla_save.portals) 
+                {
+                    for (auto& conn : isla->vecinas) 
+                    {
+                        if (conn.destino->id == ps.destino_id) 
+                        {
+                            conn.portal_active = ps.active;
+                            conn.portal_expires_at = ps.expires_at;
+                            break;
+                        }
+                    }
+                }
+                
                 break;
             }
         }
@@ -201,7 +216,7 @@ void Game::load_from_save(const GameSaveData& data)
         p->set_stat_multipliers(diff.hunger_mult, diff.sanity_mult);
     }
 
-        flower_rng.seed(data.seed);
+    flower_rng.seed(data.seed);
     eco_introduced = data.eco_introduced;
     pending_eco_dialog = false;
     
@@ -216,9 +231,10 @@ void Game::load_from_save(const GameSaveData& data)
         state.respawn_at_playtime = f.respawn_at;
         dream_flowers.append(state);
     }
+
     if (dream_flowers.is_empty()) 
     {
-        seed_dream_flowers();   // save viejo sin flores → sembrar
+        seed_dream_flowers();
     }
     inject_flowers_into_current_island();
 }
@@ -241,6 +257,7 @@ GameSaveData Game::get_save_data() const
     data.current_lives = current_lives;
     data.story_enabled = current_story_enabled;
     data.eco_introduced = eco_introduced;
+
     for (const auto& f : dream_flowers) 
     {
         DreamFlowerSave fs;
@@ -285,8 +302,22 @@ GameSaveData Game::get_save_data() const
         {
             isl.deltas = isla->prop_deltas;
         }
+
+        // ... deltas ...
+        for (const auto& conn : isla->vecinas) 
+        {
+            if (conn.portal_active) 
+            {
+                PortalSave ps;
+                ps.destino_id = conn.destino->id;
+                ps.active = true;
+                ps.expires_at = conn.portal_expires_at;
+                isl.portals.append(ps);
+            }
+        }
         data.islands.append(isl);
     }
+
 
     if (const player* p = get_primary_player()) 
     {
@@ -363,14 +394,28 @@ void Game::update(float dt)
     time_of_day += dt / day_duration_seconds;
     if (time_of_day > 1.0f) time_of_day -= 1.0f;
 
+    for (auto& conn : current_island->vecinas) 
+    {
+        if (conn.portal_active && playtime >= conn.portal_expires_at) 
+        {
+            conn.portal_active = false;
+            conn.portal_expires_at = 0.0f;
+        }
+    }
+
     update_dream_flowers(); 
     current_island->update_props(playtime, day_duration_seconds);
     
+    const auto& creatures = current_island->creature_manager.get_all();
     for (auto& p : players) 
     {
-        p.update(dt, playtime, current_island->terrain.get_height_map(), config::TILE_SIZE, current_island->props);
+        p.update(dt, playtime, current_island->terrain.get_height_map(), config::TILE_SIZE, current_island->props, creatures);
     }
 
+    if (player* p2 = get_primary_player()) 
+    {
+        current_island->update_creatures(dt, playtime, *p2, is_night());
+    }
     // Detección de muerte
     if (player* p2 = get_primary_player()) 
     {
@@ -400,24 +445,110 @@ void Game::draw(sf::RenderWindow& window)
         return;
     }
 
-    window.clear(sf::Color(135, 206, 235));
-    
     window.setView(camera);
     current_island->terrain.draw(window, config::TILE_SIZE);
     current_island->draw_props(window, config::TILE_SIZE, is_night());
+    current_island->draw_creatures(window, playtime); 
     
+    // Cadena + Tori (portal)
     for (const auto& conexion : current_island->vecinas) 
     {
-        sf::CircleShape portal(conexion.radius);
-        portal.setOrigin(sf::Vector2f(conexion.radius, conexion.radius));
+        // Círculo púrpura de la cadena
+        float chain_vis_r = conexion.radius * config::CHAIN_VISUAL_RADIUS_MULT;
+        sf::CircleShape portal(chain_vis_r);
+        portal.setOrigin(sf::Vector2f(chain_vis_r, chain_vis_r));
         portal.setPosition(conexion.position);
-        portal.setFillColor(sf::Color(160, 32, 240, 150));
+
+        std::uint8_t chain_alpha = conexion.portal_active ? 80 : 150;
+        portal.setFillColor(sf::Color(160, 32, 240, chain_alpha));
         portal.setOutlineColor(sf::Color::White);
         portal.setOutlineThickness(4.0f);
         window.draw(portal);
+        
+        // Tori (arco japonés) encima
+        float tori_w = 100.0f;
+        float tori_h = 80.0f;
+        float pillar_w = 12.0f;
+        
+        sf::Color tori_color = conexion.portal_active 
+            ? sf::Color(220, 40, 60)           // rojo brillante (activo)
+            : sf::Color(120, 100, 100, 150);   // gris tenue (inactivo)
+        
+        // Pilar izquierdo
+        sf::RectangleShape left_pillar(sf::Vector2f(pillar_w, tori_h));
+        left_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
+        left_pillar.setPosition(sf::Vector2f(conexion.position.x - tori_w / 2.0f, conexion.position.y));
+        left_pillar.setFillColor(tori_color);
+        window.draw(left_pillar);
+        
+        // Pilar derecho
+        sf::RectangleShape right_pillar(sf::Vector2f(pillar_w, tori_h));
+        right_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
+        right_pillar.setPosition(sf::Vector2f(conexion.position.x + tori_w / 2.0f, conexion.position.y));
+        right_pillar.setFillColor(tori_color);
+        window.draw(right_pillar);
+        
+        // Dintel (barra superior, más ancha que los pilares)
+        float lintel_w = tori_w + 30.0f;
+        float lintel_h = 10.0f;
+        sf::RectangleShape lintel(sf::Vector2f(lintel_w, lintel_h));
+        lintel.setOrigin(sf::Vector2f(lintel_w / 2.0f, lintel_h / 2.0f));
+        lintel.setPosition(sf::Vector2f(conexion.position.x, conexion.position.y - tori_h + lintel_h / 2.0f));
+        lintel.setFillColor(tori_color);
+        window.draw(lintel);
     }
     
     for (auto& p : players) p.draw(window);
+
+    // Visual del ataque (línea en dirección al objetivo)
+    if (const player* p = get_primary_player()) 
+    {
+        if (p->get_attack_anim() > 0.0f) 
+        {
+            float length = config::PLAYER_ATTACK_RANGE + p->get_radius();
+            float thickness = 6.0f;
+            float ratio = p->get_attack_anim() / config::ATTACK_ANIM_DURATION;
+            std::uint8_t alpha = static_cast<std::uint8_t>(200.0f * ratio);
+            
+            sf::Vector2f dir = p->get_attack_direction();
+            float angle_rad = std::atan2(dir.y, dir.x);
+            
+            sf::RectangleShape line(sf::Vector2f(length, thickness));
+            line.setOrigin(sf::Vector2f(0.0f, thickness / 2.0f));
+            line.setPosition(p->get_position());
+            line.setRotation(sf::radians(angle_rad));
+            line.setFillColor(sf::Color(255, 255, 200, alpha));
+            line.setOutlineColor(sf::Color(255, 220, 100, alpha));
+            line.setOutlineThickness(1.5f);
+            window.draw(line);
+        }
+    }
+
+    // Barra de progreso de recolección
+    if (const player* p = get_primary_player()) 
+    {
+        if (p->is_harvesting()) 
+        {
+            float progress = p->get_harvest_progress();
+            float bar_w = 50.0f;
+            float bar_h = 6.0f;
+            sf::Vector2f pos = p->get_position();
+            
+            // Fondo
+            sf::RectangleShape bg(sf::Vector2f(bar_w, bar_h));
+            bg.setPosition(sf::Vector2f(pos.x - bar_w / 2.0f, pos.y - 45.0f));
+            bg.setFillColor(sf::Color(0, 0, 0, 200));
+            bg.setOutlineColor(sf::Color::White);
+            bg.setOutlineThickness(1.0f);
+            window.draw(bg);
+            
+            // Relleno
+            sf::RectangleShape fill(sf::Vector2f(bar_w * progress, bar_h));
+            fill.setPosition(sf::Vector2f(pos.x - bar_w / 2.0f, pos.y - 45.0f));
+            fill.setFillColor(sf::Color(100, 220, 100));
+            window.draw(fill);
+        }
+    }
 
     draw_day_night_overlay(window);
     draw_debug_overlays(window); 
@@ -773,20 +904,21 @@ Prop* Game::find_interactable_prop()
     return best;
 }
 
-bool Game::find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn) 
+bool Game::find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn, Conexion** out_conn) 
 {
     player* p = get_primary_player();
     if (!p || p->is_busy()) return false;
 
-    for (const auto& conexion : current_island->vecinas) 
+    for (auto& conexion : current_island->vecinas) 
     {
         float dx = p->get_position().x - conexion.position.x;
         float dy = p->get_position().y - conexion.position.y;
         float dist = std::sqrt(dx*dx + dy*dy);
         if (dist < p->get_radius() + conexion.radius) 
         {
-            *out_target = conexion.destino;
-            *out_spawn = conexion.spawn_position;
+            if (out_target) *out_target = conexion.destino;
+            if (out_spawn) *out_spawn = conexion.spawn_position;
+            if (out_conn) *out_conn = &conexion;
             return true;
         }
     }
@@ -840,79 +972,96 @@ void Game::handle_interact()
         else if (target_prop->type == PropType::LARGE_ROCK)
         {
             bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
-            bool can_break = (current_character == CharacterType::KAISER) || has_pickaxe;
-            if (!can_break) return;
+            bool is_kaiser = (current_character == CharacterType::KAISER);
 
-            const auto& cfg = get_prop_config(PropType::LARGE_ROCK);
-            int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
+            // Manga sin pico: no puede (no tiene fuerza bruta)
+            if (!has_pickaxe && !is_kaiser) return;
 
-            int added = p->get_inventory().add_item(ItemType::STONE, amount);
-            if (added > 0)
-            {
-                if (cfg.respawn_days > 0.0f) 
-                {
-                    target_prop->state = PropState::DEPLETED;
-                    target_prop->respawn_at_playtime = playtime + cfg.respawn_days * day_duration_seconds;
-                } 
-                else 
-                {
-                    target_prop->state = PropState::GONE;
-                }
-            }
+            // Káiser sin pico: 2.0s (fuerza bruta, lento).
+            // Con pico (cualquiera): 0.8s (rápido).
+            float duration = has_pickaxe ? config::HARVEST_DURATION_ROCK_FAST : config::HARVEST_DURATION_ROCK_SLOW;
+                                  
+            p->try_harvest(target_prop, duration);
         }
         else if (target_prop->type == PropType::DREAM_FLOWER)
         {
-            // Flor de sueño: SIEMPRE 1, sin bonus de recolección.
-            // Es un ítem especial (1 por gema, 3 en el mundo, cooldown de 1 día).
-            int added = p->get_inventory().add_item(ItemType::DREAM_FLOWER, 1);
-            if (added > 0) 
-            {
-                target_prop->state = PropState::GONE;
-        
-                // Actualizar dream_flowers: marcar como recogida y programar respawn
-                for (auto& f : dream_flowers) 
-                {
-                    if (f.island_id == current_island->id && !f.collected && f.position == target_prop->position)
-                    {
-                        f.collected = true;
-                        f.respawn_at_playtime = playtime + config::DREAM_FLOWER_RESPAWN_DAYS * config::DAY_DURATION_SECONDS;
-                        break;
-                    }
-                }
-
-            }
+            // Flor de sueño: animación corta (0.5s). Sin bonus de recolección.
+            // La actualización de dream_flowers (collected + respawn) se hace
+            // en update_dream_flowers() por polling del estado GONE.
+            p->try_harvest(target_prop, config::HARVEST_DURATION_FLOWER);
         }
         else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH)      
         {
-            const auto& cfg = get_prop_config(target_prop->type);
-            ItemType item = prop_type_to_item(target_prop->type);
-
-            // bonus unificado — harvest_bonus en todos los tipos
-            int amount = cfg.harvest_amount + get_character_def(current_character).harvest_bonus;
-
-            int added = p->get_inventory().add_item(item, amount);
-            if (added > 0) 
+            // Todo con animación: rápido con herramienta, lento sin ella.
+            bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
+            bool has_knife   = (p->get_inventory().count_item(ItemType::STONE_KNIFE) > 0);
+    
+            float duration = 0.0f;
+            if (target_prop->type == PropType::STONE) 
             {
-                if (cfg.respawn_days > 0.0f) 
-                {
-                    target_prop->state = PropState::DEPLETED;
-                    target_prop->respawn_at_playtime = playtime + cfg.respawn_days * day_duration_seconds;
-                } 
-                else 
-                {
-                    target_prop->state = PropState::GONE;
-                }
+                duration = has_pickaxe ? config::HARVEST_DURATION_STONE_FAST : config::HARVEST_DURATION_STONE_SLOW;  
+            } 
+            else  // BERRY_BUSH
+            {
+                duration = has_knife ? config::HARVEST_DURATION_BUSH_FAST : config::HARVEST_DURATION_BUSH_SLOW;
             }
+
+            p->try_harvest(target_prop, duration);
         }
         return;  // ← Si hubo prop, no pasa a portales
     }
 
-    // 2. Si NO hubo prop, comprobar portales (cadenas)
+    // 2. Si NO hubo prop, comprobar portales
     Island* target = nullptr;
     sf::Vector2f spawn;
-    if (find_interactable_portal(&target, &spawn)) 
+    Conexion* conn = nullptr;
+    if (find_interactable_portal(&target, &spawn, &conn)) 
     {
-        // Verificar cordura mínima restante tras cruzar
+        // === Portal activo: viaje barato ===
+        if (conn->portal_active) 
+        {
+            const auto& stats = p->get_stats();
+            float sanity_after = stats.sanity - config::PORTAL_SANITY_COST;
+            float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
+            
+            if (sanity_after < min_sanity) 
+            {
+                push_tired_thought();
+                return;
+            }
+            
+            target_island = target;
+            target_spawn = spawn;
+            is_transitioning = true;
+            transition_timer = 0.0f;
+            p->reduce_sanity(config::PORTAL_SANITY_COST);
+            p->reduce_hunger(config::PORTAL_HUNGER_COST);
+            return;
+        }
+        
+        // === Portal inactivo + 3 fragmentos: activar ===
+        if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
+        {
+            p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::PORTAL_FRAGMENT_COST);
+            conn->portal_active = true;
+            conn->portal_expires_at = playtime + config::PORTAL_DURATION_DAYS * day_duration_seconds;
+            
+            // Activar el lado inverso (B→A)
+            for (auto& rev : conn->destino->vecinas) 
+            {
+                if (rev.destino == current_island) 
+                {
+                    rev.portal_active = true;
+                    rev.portal_expires_at = conn->portal_expires_at;
+                    break;
+                }
+            }
+            
+            push_thought("El portal se ha activado. Durara 10 dias.", config::VOICE_NAME);
+            return;
+        }
+        
+        // === Portal inactivo + <3 fragmentos: cadena (costosa) ===
         const auto& stats = p->get_stats();
         float sanity_after = stats.sanity - config::CHAIN_SANITY_COST;
         float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
@@ -930,7 +1079,7 @@ void Game::handle_interact()
         p->reduce_sanity(config::CHAIN_SANITY_COST);
         p->reduce_hunger(config::CHAIN_HUNGER_COST);
         
-        if (!eco_introduced) // Primera cadena cruzada → Eco se presenta
+        if (!eco_introduced) 
         {
             eco_introduced = true;
             pending_eco_dialog = true;
@@ -1203,8 +1352,24 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
     } 
     else if (has_portal) 
     {       
-        prompt_text += "Viajar a isla " + std::to_string(target_portal->id);
+        // Necesitamos saber el estado del portal → re-buscar con out_conn
+        Conexion* conn = nullptr;
+        Island* dummy_target = nullptr;
+        sf::Vector2f dummy_spawn;
+        find_interactable_portal(&dummy_target, &dummy_spawn, &conn);
         
+        if (conn && conn->portal_active) 
+        {
+            prompt_text += "Viajar a isla " + std::to_string(target_portal->id) + " (portal)";
+        }
+        else if (conn && p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
+        {
+            prompt_text += "Activar portal (" + std::to_string(config::PORTAL_FRAGMENT_COST) + " fragmentos)";
+        }
+        else 
+        {
+            prompt_text += "Viajar a isla " + std::to_string(target_portal->id);
+        }
     }
     
     // Dibujar en el mundo, encima del jugador
@@ -1555,6 +1720,42 @@ void Game::handle_eat()
     p->eat_first_food();
 }
 
+void Game::handle_attack() 
+{
+    player* p = get_primary_player();
+    if (!p || p->is_busy() || is_transitioning) return;
+    if (!p->is_attack_ready()) return;
+    
+    float damage = config::PLAYER_ATTACK_DAMAGE_PUNCH;
+    const auto& inv = p->get_inventory();
+    if (inv.count_item(ItemType::STONE_SPEAR) > 0) damage = config::PLAYER_ATTACK_DAMAGE_SPEAR;
+    else if (inv.count_item(ItemType::STONE_KNIFE) > 0) damage = config::PLAYER_ATTACK_DAMAGE_KNIFE;
+    
+    Creature* target = current_island->creature_manager.find_attackable(p->get_position(), p->get_radius());
+    
+    // Dirección: al objetivo si hay, si no, última dirección de movimiento
+    sf::Vector2f dir = p->get_last_move_direction();
+    if (target) 
+    {
+        sf::Vector2f to_target = target->position - p->get_position();
+        float len = std::sqrt(to_target.x * to_target.x + to_target.y * to_target.y);
+        if (len > 0.001f) 
+        {
+            dir.x = to_target.x / len;
+            dir.y = to_target.y / len;
+        }
+    }
+    
+    p->start_attack(dir);
+    
+    if (!target) return;
+    
+    bool killed = current_island->creature_manager.damage_creature(target, damage);
+    if (killed && target->type == CreatureType::SHADOW) {
+        p->get_inventory().add_item(ItemType::SOUL_FRAGMENT, 1);
+    }
+}
+
 void Game::draw_hud(sf::RenderWindow& window) 
 {
     if (death_phase != DeathPhase::NONE) return;
@@ -1863,6 +2064,40 @@ void Game::inject_flowers_into_current_island()
 
 void Game::update_dream_flowers() 
 {
+    // ========================================================================
+    // FASE 1 (nueva): detectar flores recién recogidas por el jugador.
+    //
+    // El player marca la flor como GONE al terminar la animación de harvest.
+    // Nosotros hacemos "polling": cada frame, escaneamos los props de la isla
+    // actual buscando flores GONE. Cuando encontramos una, la marcamos en
+    // dream_flowers[] con collected=true y su timer de respawn.
+    // ========================================================================
+    if (current_island) 
+    {
+        for (const auto& p : current_island->props) 
+        {
+            if (p.type != PropType::DREAM_FLOWER) continue;
+            if (p.state != PropState::GONE) continue;
+            
+            // Buscar la flor correspondiente en dream_flowers.
+            // Match por isla + posición (robusto si hubiera 2 en la misma isla).
+            for (auto& f : dream_flowers) 
+            {
+                if (f.island_id == current_island->id && 
+                    !f.collected && 
+                    f.position == p.position) 
+                {
+                    f.collected = true;
+                    f.respawn_at_playtime = playtime + config::DREAM_FLOWER_RESPAWN_DAYS * config::DAY_DURATION_SECONDS;
+                    break;
+                }
+            }
+        }
+    }
+    
+    // ========================================================================
+    // FASE 2 (existente): respawnear flores cuyo cooldown expiró.
+    // ========================================================================
     for (auto& f : dream_flowers) 
     {
         if (!f.collected) continue;
@@ -1876,7 +2111,6 @@ void Game::update_dream_flowers()
         f.collected = false;
         f.respawn_at_playtime = 0.0f;
         
-        // Si la flor reaparece en la isla actual, inyectar el prop ahora
         if (new_island == current_island) 
         {
             inject_flowers_into_current_island();

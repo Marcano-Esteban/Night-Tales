@@ -384,6 +384,12 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         continue;
                     }
 
+                    // === Combate ===
+                    if (key->code == sf::Keyboard::Key::Space) 
+                    {
+                        game.handle_attack();
+                    }
+
                     if (key->code == sf::Keyboard::Key::Escape) state = AppState::PAUSED;
                     if (key->code == sf::Keyboard::Key::M) game.toggle_big_map();
                     if (key->code == sf::Keyboard::Key::E) game.handle_interact();

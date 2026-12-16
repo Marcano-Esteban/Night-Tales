@@ -58,6 +58,48 @@ namespace config
     constexpr float DREAM_FLOWER_RESPAWN_DAYS = 1.0f;       // días para respawnear
 
     // ========================================================================
+    // 1e. Criaturas y combate (v1.2.0)
+    // ========================================================================
+    constexpr int   SHADOW_COUNT_MIN          = 3;     // sombras por isla (min)
+    constexpr int   SHADOW_COUNT_MAX          = 5;     // sombras por isla (max)
+
+    // Combate
+    constexpr float PLAYER_ATTACK_COOLDOWN    = 0.5f;
+    constexpr float PLAYER_ATTACK_RANGE       = 40.0f;
+    constexpr float PLAYER_ATTACK_DAMAGE_PUNCH = 3.0f;
+    constexpr float PLAYER_ATTACK_DAMAGE_KNIFE = 7.0f;
+    constexpr float PLAYER_ATTACK_DAMAGE_SPEAR = 20.0f;
+
+    // Recolección con animación: lento sin herramienta, rápido con ella.
+    // La idea: tener fuerza (Káiser sin pico) no significa poder romper
+    // una roca de un golpe. Todo tiene tiempo de ejecución.
+    constexpr float HARVEST_DURATION_BUSH_SLOW  = 1.5f;   // arbusto sin cuchillo
+    constexpr float HARVEST_DURATION_BUSH_FAST  = 0.4f;   // arbusto con cuchillo
+    constexpr float HARVEST_DURATION_STONE_SLOW = 1.0f;   // piedra sin pico
+    constexpr float HARVEST_DURATION_STONE_FAST = 0.4f;   // piedra con pico
+    constexpr float HARVEST_DURATION_ROCK_SLOW  = 2.0f;   // roca grande: Káiser sin pico (fuerza bruta)
+    constexpr float HARVEST_DURATION_ROCK_FAST  = 0.8f;   // roca grande: con pico
+    constexpr float HARVEST_DURATION_FLOWER     = 0.5f;   // flor de sueño (rápida, es una flor)
+
+    // IA de criaturas
+    constexpr float SQUIRREL_FLEE_RADIUS      = 150.0f;
+    constexpr float BIRD_FLEE_RADIUS          = 200.0f;
+    constexpr float SHADOW_CHASE_RADIUS       = 300.0f;
+    constexpr float SHADOW_ATTACK_RADIUS      = 40.0f;
+
+    // Combate — daño de monstruos
+    constexpr float SHADOW_ATTACK_DAMAGE     = 10.0f;
+    constexpr float SHADOW_ATTACK_COOLDOWN   = 1.5f;
+
+    // Combate — visual
+    constexpr float ATTACK_ANIM_DURATION     = 0.15f;
+
+    // Portales activables
+    constexpr int   PORTAL_FRAGMENT_COST      = 3;
+    constexpr float PORTAL_DURATION_DAYS      = 10.0f;
+    constexpr float CHAIN_VISUAL_RADIUS_MULT  = 0.5f;
+
+    // ========================================================================
     // 2. Ventana y HUD
     // ========================================================================
     constexpr int   WINDOW_WIDTH          = 1280;

@@ -1389,7 +1389,8 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
     Prop* target_prop = find_interactable_prop();
     Island* target_portal = nullptr;
     sf::Vector2f portal_spawn;
-    bool has_portal = find_interactable_portal(&target_portal, &portal_spawn);
+    Conexion* portal_conn = nullptr;
+    bool has_portal = find_interactable_portal(&target_portal, &portal_spawn, &portal_conn);
     
     if (!target_prop && !has_portal) return;
     
@@ -1500,18 +1501,12 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
         }
     } 
     else if (has_portal) 
-    {       
-        // Necesitamos saber el estado del portal → re-buscar con out_conn
-        Conexion* conn = nullptr;
-        Island* dummy_target = nullptr;
-        sf::Vector2f dummy_spawn;
-        find_interactable_portal(&dummy_target, &dummy_spawn, &conn);
-        
-        if (conn && conn->portal_active) 
+    {
+        if (portal_conn && portal_conn->portal_active) 
         {
             prompt_text += "Viajar a isla " + std::to_string(target_portal->id) + " (portal)";
         }
-        else if (conn && p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
+        else if (portal_conn && p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
         {
             prompt_text += "Activar portal (" + std::to_string(config::PORTAL_FRAGMENT_COST) + " fragmentos)";
         }

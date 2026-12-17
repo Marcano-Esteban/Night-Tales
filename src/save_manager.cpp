@@ -110,6 +110,8 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     file << "current_lives=" << data.current_lives << "\n"; 
     file << "story_enabled=" << (data.story_enabled ? "1" : "0") << "\n"; 
     file << "eco_introduced=" << (data.eco_introduced ? "1" : "0") << "\n"; 
+    file << "temples_unlocked=" << (data.temples_unlocked ? "1" : "0") << "\n";
+    file << "portal_dialogue_seen=" << (data.portal_dialogue_seen ? "1" : "0") << "\n";
 
     file << "[PLAYER]\n";
     file << "pos_x=" << data.player_position.x << "\n";
@@ -137,6 +139,7 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
             file << d.prop_index << ":" << (int)d.state << ":" << d.respawn_at_playtime;
         }
         file << "\n";
+        file << "boss=" << isla.id << "," << (isla.boss_defeated ? "1" : "0") << "\n";
     }
 
     file << "[PORTALS]\n";
@@ -185,6 +188,9 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
         if (line.find("story_enabled=") == 0) out.story_enabled = (line.substr(14) == "1");
         if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
+        if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
+        if (line.find("temples_unlocked=") == 0) out.temples_unlocked = (line.substr(17) == "1");
+        if (line.find("portal_dialogue_seen=") == 0) out.portal_dialogue_seen = (line.substr(21) == "1");
 
         if (line.find("island=") == 0) 
         {
@@ -268,6 +274,26 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
             if (std::getline(ss, item, ',')) f.collected = (item == "1");
             if (std::getline(ss, item, ',')) f.respawn_at = std::stof(item);
             out.dream_flowers.append(f);
+        }
+
+        if (line.find("boss=") == 0) 
+        {
+            std::string payload = line.substr(5);
+            std::stringstream ss(payload);
+            std::string item;
+            int island_id = 0;
+            bool defeated = false;
+            if (std::getline(ss, item, ',')) island_id = std::stoi(item);
+            if (std::getline(ss, item, ',')) defeated = (item == "1");
+            
+            for (auto& isla : out.islands) 
+            {
+                if (isla.id == island_id) 
+                {
+                    isla.boss_defeated = defeated;
+                    break;
+                }
+            }
         }
     }
     return true;

@@ -16,6 +16,9 @@ enum class PropType
     ALTAR,        
     DREAM_PORTAL, 
     ELDER, 
+    TEMPLE_LOCK,
+    PILA, 
+    TEMPLE_WALL,
     // TODO: si en el futuro se necesitan interiores de casas,
     // migrar a un sistema Structure con on_enter().
 };

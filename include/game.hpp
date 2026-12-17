@@ -76,6 +76,8 @@ private:
     std::string player_name = "Sonador";                    
     Difficulty current_difficulty = Difficulty::NORMAL;
     bool current_story_enabled = true;  
+    bool temples_unlocked = false;       
+    bool portal_dialogue_seen = false;   
     
     // === vidas y muerte ===
     enum class DeathPhase { NONE, SHOWING, GAME_OVER };
@@ -140,6 +142,9 @@ private:
     Island* pick_flower_island();                            
     sf::Vector2f pick_flower_position(Island* island);       
     Designar::DynArray<std::string> wrap_text(const std::string& text,  unsigned int size,float max_width); 
+
+    bool dialog_is_portal_explain = false;
+    void start_portal_explain_dialog();
 
 public:
     Game();

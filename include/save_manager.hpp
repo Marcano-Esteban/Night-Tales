@@ -19,6 +19,7 @@ struct IslandSaveData
     bool explorada;
     Designar::DynArray<PropDelta> deltas;
     Designar::DynArray<PortalSave> portals; 
+    bool boss_defeated = false;
 };
 
 struct DreamFlowerSave 
@@ -54,6 +55,8 @@ struct GameSaveData
     int current_lives = 3; 
     bool story_enabled = true;
     bool eco_introduced = false; 
+    bool temples_unlocked = false;
+    bool portal_dialogue_seen = false; 
     
     Designar::DynArray<DreamFlowerSave> dream_flowers;
 };

@@ -114,6 +114,9 @@ void Game::start_new_game(const NewGameParams& params)
     pending_eco_dialog = false;
     seed_dream_flowers();
     inject_flowers_into_current_island();
+
+    temples_unlocked = false;
+    portal_dialogue_seen = false;
 }
 
 void Game::load_from_save(const GameSaveData& data) 
@@ -142,7 +145,8 @@ void Game::load_from_save(const GameSaveData& data)
             {
                 isla->explorada = isla_save.explorada;
                 isla->prop_deltas = isla_save.deltas;
-                
+                isla->boss_defeated = isla_save.boss_defeated; 
+
                 // Restaurar portales activos
                 for (const auto& ps : isla_save.portals) 
                 {
@@ -151,7 +155,7 @@ void Game::load_from_save(const GameSaveData& data)
                         if (conn.destino->id == ps.destino_id) 
                         {
                             conn.portal_active = ps.active;
-                            conn.portal_expires_at = ps.expires_at;
+                            conn.portal_expires_at = ps.expires_at;                            
                             break;
                         }
                     }
@@ -237,6 +241,9 @@ void Game::load_from_save(const GameSaveData& data)
         seed_dream_flowers();
     }
     inject_flowers_into_current_island();
+
+    temples_unlocked = data.temples_unlocked;
+    portal_dialogue_seen = data.portal_dialogue_seen;
 }
 
 GameSaveData Game::get_save_data() const 
@@ -257,6 +264,8 @@ GameSaveData Game::get_save_data() const
     data.current_lives = current_lives;
     data.story_enabled = current_story_enabled;
     data.eco_introduced = eco_introduced;
+    data.temples_unlocked = temples_unlocked;
+    data.portal_dialogue_seen = portal_dialogue_seen;
 
     for (const auto& f : dream_flowers) 
     {
@@ -283,6 +292,8 @@ GameSaveData Game::get_save_data() const
         IslandSaveData isl;
         isl.id = isla->id;
         isl.explorada = isla->explorada;
+        isl.boss_defeated = isla->boss_defeated;
+
         // Si la isla está cargada, extraer deltas de props actuales
         if (isla->is_loaded) 
         {
@@ -714,30 +725,34 @@ void Game::draw_day_night_overlay(sf::RenderWindow& window)
     sf::Color overlay_color = sf::Color::Transparent;
     float alpha = 0.0f;
     
-    // time_of_day: 0.0 = amanecer, 0.25 = mediodía, 0.5 = atardecer, 0.75 = medianoche
-    if (time_of_day >= 0.0f && time_of_day < 0.2f) 
+    // time_of_day: 0.0 = 6:00 (amanecer), 0.25 = 12:00 (mediodía),
+    //              0.5 = 18:00 (atardecer), 0.75 = 0:00 (medianoche)
+    // Día: 0.0 - 0.5 (6:00 - 18:00)
+    // Noche: 0.5 - 1.0 (18:00 - 6:00)
+    
+    if (time_of_day >= 0.0f && time_of_day < 0.1f) 
     {
-        // Amanecer: naranja → transparente
-        float t = time_of_day / 0.2f;
+        // Amanecer: naranja → transparente (6:00 - 8:24)
+        float t = time_of_day / 0.1f;
         overlay_color = sf::Color(255, 140, 0);
         alpha = 120.0f * (1.0f - t);
     } 
-    else if (time_of_day >= 0.2f && time_of_day < 0.4f) 
+    else if (time_of_day >= 0.1f && time_of_day < 0.4f) 
     {
-        // Día: transparente
+        // Día: transparente (8:24 - 15:36)
         alpha = 0.0f;
     } 
-    else if (time_of_day >= 0.4f && time_of_day < 0.6f) 
+    else if (time_of_day >= 0.4f && time_of_day < 0.5f) 
     {
-        // Atardecer: transparente → naranja
-        float t = (time_of_day - 0.4f) / 0.2f;
+        // Atardecer: transparente → naranja (15:36 - 18:00)
+        float t = (time_of_day - 0.4f) / 0.1f;
         overlay_color = sf::Color(255, 100, 0);
         alpha = 120.0f * t;
     } 
-    else if (time_of_day >= 0.6f && time_of_day < 0.7f) 
+    else if (time_of_day >= 0.5f && time_of_day < 0.6f) 
     {
-        // Noche temprana: naranja → azul oscuro
-        float t = (time_of_day - 0.6f) / 0.1f;
+        // Noche temprana: naranja → azul oscuro (18:00 - 20:24)
+        float t = (time_of_day - 0.5f) / 0.1f;
         overlay_color = sf::Color(
             255 * (1.0f - t),
             100 * (1.0f - t),
@@ -745,15 +760,15 @@ void Game::draw_day_night_overlay(sf::RenderWindow& window)
         );
         alpha = 120.0f + 60.0f * t; // De 120 a 180
     } 
-    else if (time_of_day >= 0.7f && time_of_day < 0.9f) 
+    else if (time_of_day >= 0.6f && time_of_day < 0.9f) 
     {
-        // Noche profunda: azul oscuro
+        // Noche profunda: azul oscuro (20:24 - 3:36)
         overlay_color = sf::Color(0, 0, 30);
         alpha = 180.0f;
     } 
     else 
     {
-        // Amanecer temprano: azul → naranja
+        // Pre-amanecer: azul oscuro → naranja (3:36 - 6:00)
         float t = (time_of_day - 0.9f) / 0.1f;
         overlay_color = sf::Color(
             0 + (255 * t),
@@ -763,7 +778,8 @@ void Game::draw_day_night_overlay(sf::RenderWindow& window)
         alpha = 180.0f * (1.0f - t);
     }
     
-    if (has_night_vision && time_of_day >= 0.6f) 
+    // Visión nocturna: ahora desde 0.5 (18:00) en vez de 0.6 (20:24)
+    if (has_night_vision && time_of_day >= config::NIGHT_START) 
     {
         alpha *= 0.25f;  // Reducir al 25%
     }
@@ -823,7 +839,7 @@ void Game::draw_debug_overlays(sf::RenderWindow& window)
                     center.y -= config::TILE_SIZE * 0.35f;
                     draw_circle_outline(center, player_radius + prop.collision_radius, sf::Color::Red);
                 }
-                else if (prop.type == PropType::LARGE_ROCK) 
+                else if (prop.type == PropType::LARGE_ROCK || prop.type == PropType::TEMPLE_WALL) 
                 {
                     draw_circle_outline(prop.position, player_radius + prop.collision_radius, sf::Color::Red);
                 }
@@ -866,19 +882,22 @@ Prop* Game::find_interactable_prop()
 
     for (auto& prop : current_island->props) 
     {
-        if (prop.state == PropState::GONE) continue;
+        // Excepción: PILA en GONE sigue siendo interactuable
+        if (prop.state == PropState::GONE && prop.type != PropType::PILA && prop.type != PropType::ALTAR) continue;
         if (prop.type == PropType::DREAM_FLOWER && !is_night()) continue; 
         
         bool is_tree   = (prop.type == PropType::TREE ||  prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);       
         bool is_altar  = (prop.type == PropType::ALTAR);
         bool is_portal = (prop.type == PropType::DREAM_PORTAL);
         bool is_elder  = (prop.type == PropType::ELDER); 
+        bool is_lock   = (prop.type == PropType::TEMPLE_LOCK);
+        bool is_pila   = (prop.type == PropType::PILA);
         
-        // Portal solo si el altar ya fue usado
-        if (is_portal && !altar_active) continue;
+        // Lock: solo interactuable si está cerrada (AVAILABLE)
+        if (is_lock && prop.state != PropState::AVAILABLE) continue;
         
-        // Filtro original para props normales (no elder, no altar, no portal)
-        if (!is_tree && !is_altar && !is_portal  && !is_elder) 
+        // Filtro original para props normales (excluir los especiales)
+        if (!is_tree && !is_altar && !is_portal && !is_elder && !is_lock && !is_pila) 
         {
             if (prop_type_to_item(prop.type) == ItemType::NONE) continue;
             if (prop.state != PropState::AVAILABLE) continue;
@@ -888,7 +907,6 @@ Prop* Game::find_interactable_prop()
         float interaction_radius = p->get_radius() + prop.collision_radius + config::PROP_INTERACTION_MARGIN;
         if (is_portal) 
         {
-            // El portal tiene collision_radius = 0, así que usamos su ancho
             interaction_radius = p->get_radius() + config::TILE_SIZE * config::PROP_PORTAL_WIDTH_TILES * 0.5f;
         }
         
@@ -943,24 +961,103 @@ void Game::handle_interact()
         } 
         else if (target_prop->type == PropType::ALTAR) 
         {
-            // Solo si el altar está disponible (no usado aún)
-            if (target_prop->state != PropState::AVAILABLE) return;
-            
-            if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+            if (target_prop->state != PropState::AVAILABLE) 
             {
-                p->get_inventory().remove_item(ItemType::DREAM_FLOWER, 1);
+                push_thought("El altar ya esta activado.", "");
+                return;
+            }
+
+            if (!portal_dialogue_seen) 
+            {
+                start_portal_explain_dialog();
+                return;
+            }
+
+            if (p->get_inventory().count_item(ItemType::PURIFIED_SOUL_GEM) >= 3) 
+            {
+                p->get_inventory().remove_item(ItemType::PURIFIED_SOUL_GEM, 3);
                 target_prop->state = PropState::GONE;
-                // El portal se detectará como activo en el siguiente frame
-                // (find_interactable_prop consulta is_altar_activated())
+                push_thought("Has colocado las 3 gemas. El portal se ha activado.", "");
+            } 
+            else 
+            {
+                push_thought("Faltan gemas.", "");
+            }
+        }
+        else if (target_prop->type == PropType::TEMPLE_LOCK) 
+        {
+            if (target_prop->state != PropState::AVAILABLE) return;
+    
+            // Gating: sin el diálogo de Eco, el jugador no sabe cómo abrirla
+            if (!temples_unlocked) 
+            {
+                push_thought("Los muros son demasiado altos para escalarlos. Hay una muesca en la puerta, pero no se como abrirla.", "");
+                return;
+            }
+
+            if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::TEMPLE_LOCK_FRAGMENT_COST) 
+            {
+                p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::TEMPLE_LOCK_FRAGMENT_COST);
+                target_prop->state = PropState::GONE;
+                push_thought("La cerradura se ha abierto.", "");
+            } 
+            else 
+            {
+                push_thought("Necesitas un fragmento de alma.", "");
+            }
+        }
+        else if (target_prop->type == PropType::PILA) 
+        {
+            // Pila: manejar según estado
+            if (target_prop->state == PropState::DEPLETED) 
+            {
+                // Gema sin purificar: requiere flor de sueño
+                if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+                {
+                    p->get_inventory().remove_item(ItemType::DREAM_FLOWER, 1);
+                    target_prop->state = PropState::GONE;
+                    push_thought("Has purificado la gema con la flor de sueño.", "");
+                } 
+                else 
+                {
+                    push_thought("Necesitas una flor de sueño para purificar la gema.", "");
+                }
+            }
+            else if (target_prop->state == PropState::GONE) 
+            {
+                // Gema purificada: tomar
+                int added = p->get_inventory().add_item(ItemType::PURIFIED_SOUL_GEM, 1);
+                if (added > 0) 
+                {
+                    target_prop->state = PropState::AVAILABLE;
+                    push_thought("Has tomado la gema purificada.", "");
+                } 
+                else 
+                {
+                    push_thought("No tienes espacio en el inventario.", "");
+                }
+            }
+            else 
+            {
+                // AVAILABLE: pila vacía
+                push_thought("La pila está vacía.", "");
             }
         }
         else if (target_prop->type == PropType::DREAM_PORTAL)
         {
-            // Solo si el altar está usado
-            if (!is_altar_activated()) return;
-            
-            victory_phase = true;
-            victory_timer = 0.0f;
+            if (is_altar_activated()) 
+            {
+                victory_phase = true;
+                victory_timer = 0.0f;
+            } 
+            else if (!portal_dialogue_seen) 
+            {
+                start_portal_explain_dialog();
+            } 
+            else 
+            {
+                push_thought("El portal sigue sellado.", "");
+            }
         }
         else if (target_prop->type == PropType::ELDER)    
         {
@@ -1325,25 +1422,77 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
                 prompt_text += "Recoger flor de sueno";
                 break;
             case PropType::ALTAR:
-                if (target_prop->state != PropState::AVAILABLE) 
+                if (target_prop->state == PropState::GONE) 
                 {
-                    // Ya usado: no debería llegar aquí (find lo filtra)
+                    prompt_text += "Altar activado";
+                }
+                else if (target_prop->state != PropState::AVAILABLE) 
+                {
                     prompt_text += "Altar";
                 }
-                else if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+                else if (!portal_dialogue_seen) 
                 {
-                    prompt_text += "Ofrecer Flor de Sueno";
+                    prompt_text += "Examinar altar";
                 }
+                else if (p->get_inventory().count_item(ItemType::PURIFIED_SOUL_GEM) >= 3) 
+                {
+                    prompt_text += "Colocar 3 gemas";
+                } 
                 else 
                 {
-                    prompt_text += "Necesitas una Flor de Sueno";
+                    prompt_text += "Faltan gemas";
                 }
                 break;
             case PropType::DREAM_PORTAL:
-                prompt_text += "Entrar al portal onirico";
+                if (is_altar_activated()) 
+                {
+                    prompt_text += "Entrar al portal onirico";
+                } 
+                else if (!portal_dialogue_seen) 
+                {
+                    prompt_text += "Examinar portal";
+                } 
+                else 
+                {
+                    prompt_text += "El portal sigue sellado";
+                }
                 break;
             case PropType::ELDER:    
-                prompt_text += "Hablar con el anciano";
+                prompt_text += "Hablar";
+                break;
+            case PropType::TEMPLE_LOCK:
+                if (target_prop->state == PropState::AVAILABLE) 
+                {
+                    if (!temples_unlocked) 
+                    {
+                        prompt_text += "Examinar";
+                    }
+                    else if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::TEMPLE_LOCK_FRAGMENT_COST) 
+                    {
+                        prompt_text += "Abrir cerradura";
+                    }
+                    else 
+                    {
+                        prompt_text += "Necesitas un fragmento de alma";
+                    }
+                }
+                break;
+            case PropType::PILA:
+                if (target_prop->state == PropState::DEPLETED) 
+                {
+                    if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+                        prompt_text += "Rociar flor de sueno";
+                    else 
+                        prompt_text += "Necesitas una flor de sueno";
+                }
+                else if (target_prop->state == PropState::GONE) 
+                {
+                    prompt_text += "Tomar gema purificada";
+                }
+                else 
+                {
+                    prompt_text += "La pila esta vacia";
+                }
                 break;
             default:
                 prompt_text += "Interactuar";
@@ -1612,28 +1761,33 @@ void Game::dialog_advance()
     dialog_index++;
     
     // Marcar templo (solo en el diálogo del anciano)
-    if (dialog_index == 3 && dialog_speaker == "ANCIANO" && config::STORY_MARK_TEMPLE_ON_DIALOGUE) 
+    if (dialog_index == 3 && dialog_speaker == "ANCIANO" && config::STORY_MARK_PORTAL_ON_DIALOGUE) 
     {
-        Island* templo = world.get_temple_island();
+        Island* templo = world.get_portal_island();
         if (templo) templo->explorada = true;
     }
     
-    // Cerrar si llegamos al final
     if (dialog_index >= (int)dialog_lines.size()) 
     {
         bool was_eco = (dialog_speaker == config::VOICE_NAME);
-        
+        bool was_portal_explain = dialog_is_portal_explain;
+
         dialog_open = false;
         dialog_index = 0;
+        dialog_is_portal_explain = false;
         if (player* p = get_primary_player()) p->set_input_blocked(false);
-        
-        // Follow-up de Eco tras el primer diálogo
-        if (was_eco) 
+
+        if (was_portal_explain) 
         {
-            push_eco_message("Descansa. Recupera fuerzas antes de cruzar otra cadena.");
+            portal_dialogue_seen = true;
+            temples_unlocked = true;
+        } 
+        else if (was_eco) 
+        {
+            push_eco_message("Descansa y come algo antes de continuar, la fruta aqui es deliciosa.");
         }
-        
-        dialog_speaker = "ANCIANO";   // reset default
+
+        dialog_speaker = "ANCIANO";
     }
 }
 
@@ -1751,8 +1905,26 @@ void Game::handle_attack()
     if (!target) return;
     
     bool killed = current_island->creature_manager.damage_creature(target, damage);
-    if (killed && target->type == CreatureType::SHADOW) {
-        p->get_inventory().add_item(ItemType::SOUL_FRAGMENT, 1);
+    if (killed) 
+    {
+        if (target->type == CreatureType::SHADOW) 
+        {
+            // Sombra: suelta 1 fragmento de alma al inventario
+            p->get_inventory().add_item(ItemType::SOUL_FRAGMENT, 1);
+        } 
+        else if (target->is_boss()) 
+        {
+            // Boss: marca boss_defeated y activa la pila (gema aparece)
+            current_island->boss_defeated = true;
+            for (auto& prop : current_island->props) 
+            {
+                if (prop.type == PropType::PILA) 
+                {
+                    prop.state = PropState::DEPLETED;
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -1951,15 +2123,17 @@ void Game::seed_dream_flowers()
 {
     dream_flowers.clear();
     
+    
     // Islas elegibles: no central, no templo
     Designar::DynArray<Island*> eligible;
     for (auto* isla : world.get_all_islands()) 
     {
         if (isla->tipo == IslandType::CENTRAL) continue;
         if (isla->tipo == IslandType::TEMPLE) continue;
+        if (isla->tipo == IslandType::PORTAL) continue;
         eligible.append(isla);
     }
-    
+
     if (eligible.size() < config::DREAM_FLOWER_COUNT) return;
     
     // Elegir 3 islas diferentes aleatoriamente
@@ -1985,6 +2159,8 @@ void Game::seed_dream_flowers()
         state.respawn_at_playtime = 0.0f;
         dream_flowers.append(state);
     }
+
+    
 }
 
 Island* Game::pick_flower_island() 
@@ -1994,6 +2170,7 @@ Island* Game::pick_flower_island()
     {
         if (isla->tipo == IslandType::CENTRAL) continue;
         if (isla->tipo == IslandType::TEMPLE) continue;
+        if (isla->tipo == IslandType::PORTAL) continue;
         
         // Evitar islas que ya tienen otra flor
         bool has_flower = false;
@@ -2124,10 +2301,28 @@ sf::Vector2f Game::get_player_position() const
     return p ? p->get_position() : sf::Vector2f(0, 0);
 }
 
-
 const PlayerStats& Game::get_stats() const 
 { 
     static const PlayerStats empty_stats;
     const player* p = get_primary_player(); 
     return p ? p->get_stats() : empty_stats;
+}
+
+void Game::start_portal_explain_dialog() 
+{
+    dialog_speaker = config::VOICE_NAME;
+    dialog_is_portal_explain = true;
+    dialog_lines.clear();
+    dialog_lines.append("Este portal ha estado sellado desde hace siglos.\n"
+                        "Los antiguos sonadores lo dejaron para volver. Pero la mayoria de los registros se perdieron.");
+    dialog_lines.append("La poca informacion que pude conseguir antes de morir decia que\n"
+                        "se necesitan 3 gemas de alma. Una por cada ranura en el altar.");
+    dialog_lines.append("Si mi memoria no me falla, estas se encuentran repartidas en templos\n"
+                        "Aunque a esta alturas ya deven estar en ruinas.\n"
+                        "Pero es la unica informacion que poseoo, no queda de otra, tendras que ir a echar un ojo.");
+    //dialog_lines.append("Purifica cada gema con una flor de sueno en la pila del templo.");
+    //dialog_lines.append("Luego colocalas aqui, en el altar. El portal despertara.");
+    dialog_index = 0;
+    dialog_open = true;
+    if (player* p = get_primary_player()) p->set_input_blocked(true);
 }

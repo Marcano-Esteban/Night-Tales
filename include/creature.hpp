@@ -7,8 +7,8 @@
 
 class player;
 
-enum class CreatureType { SQUIRREL = 0, BIRD = 1, SHADOW = 2 };
-enum class CreatureState { IDLE, WANDER, FLEE, CHASE, ATTACK, DEAD };
+enum class CreatureType { SQUIRREL = 0, BIRD = 1, SHADOW = 2, BOSS_1 = 3, BOSS_2 = 4, BOSS_3 = 5 };
+enum class CreatureState { IDLE, WANDER, FLEE, CHASE, ATTACK, TACKLE_PREP, TACKLE_JUMP, DEAD };
 
 struct Creature 
 {
@@ -31,11 +31,23 @@ struct Creature
     float attack_cooldown = 0.0f;
     
     bool is_alive() const { return !dead; }
-    bool is_hostile() const { return type == CreatureType::SHADOW; }
+    bool is_boss() const {  return type == CreatureType::BOSS_1 || type == CreatureType::BOSS_2 || type == CreatureType::BOSS_3; }
+    int get_boss_variant() const;   // 1, 2, 3, o 0 si no es boss
+    float get_melee_damage() const;
+    float get_tackle_damage() const;
+    bool is_hostile() const;
+ 
     float get_radius() const;
     float get_speed() const;
     float get_max_hp() const;
     const char* get_name() const;
+
+    // Boss (v1.3.0)
+    float tackle_cooldown = 0.0f;          // cooldown del tackle
+    float tackle_timer = 0.0f;             // timer del estado actual (prep o jump)
+    sf::Vector2f tackle_target = {0.0f, 0.0f};  // posición target del salto
+    bool tackle_hit = false;               // ya golpeó en este salto
+    bool boss_aggro_enabled = true;        // false si la cerradura está cerrada
 };
 
 class CreatureManager 
@@ -59,6 +71,7 @@ public:
     
     Creature* find_attackable(sf::Vector2f player_pos, float player_radius);
     bool damage_creature(Creature* c, float damage);
+    void spawn_boss(CreatureType type, sf::Vector2f pos); 
     
     int count_alive() const;
 };

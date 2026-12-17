@@ -399,7 +399,8 @@ void terrain_generator::draw_props(sf::RenderWindow& window, const Designar::Dyn
     Designar::DynArray<const Prop*> visible;
     for (const auto& prop : props) 
     {
-        if (prop.state == PropState::GONE) continue;
+        bool should_render_gone = (prop.type == PropType::PILA || prop.type == PropType::ALTAR);
+        if (prop.state == PropState::GONE && !should_render_gone) continue;
         if (prop.position.x < left - margin || prop.position.x > right + margin || prop.position.y < top - margin || prop.position.y > bottom + margin) continue;
         visible.append(&prop);
     }
@@ -620,7 +621,7 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         door.setPosition(prop.position);
         window.draw(door);
     }
-        else if (prop.type == PropType::ALTAR) 
+    else if (prop.type == PropType::ALTAR) 
     {
         float w = tile_size * config::PROP_ALTAR_WIDTH_TILES;
         float h = tile_size * config::PROP_ALTAR_HEIGHT_TILES;
@@ -647,7 +648,14 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         sf::CircleShape glow(tile_size * 0.12f);
         glow.setOrigin(sf::Vector2f(tile_size * 0.12f, tile_size * 0.12f));
         glow.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.7f - h * 0.15f));
-        glow.setFillColor(sf::Color(180, 100, 255, 180));
+        if (prop.state == PropState::GONE) 
+        {
+            glow.setFillColor(sf::Color(230, 160, 255, 230)); 
+        } 
+        else 
+        {
+            glow.setFillColor(sf::Color(180, 100, 255, 180));
+        }
         window.draw(glow);
     }
     else if (prop.type == PropType::DREAM_PORTAL) 
@@ -748,6 +756,83 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
         glow.setPosition(sf::Vector2f(prop.position.x, prop.position.y - body_h - head_r * 0.6f));
         glow.setFillColor(sf::Color(255, 240, 180, 60));
         window.draw(glow);
+    }
+    else if (prop.type == PropType::TEMPLE_LOCK) 
+    {
+        // Cerradura: puerta de piedra con ranura central
+        float w = tile_size * 1.0f;
+        float h = tile_size * 1.5f;
+        
+        sf::RectangleShape body(sf::Vector2f(w, h));
+        body.setOrigin(sf::Vector2f(w / 2.0f, h));
+        body.setPosition(prop.position);
+        body.setFillColor(sf::Color(60, 60, 80));
+        body.setOutlineColor(sf::Color(30, 30, 50));
+        body.setOutlineThickness(2.0f);
+        window.draw(body);
+        
+        float slot_r = tile_size * 0.15f;
+        sf::CircleShape slot(slot_r);
+        slot.setOrigin(sf::Vector2f(slot_r, slot_r));
+        slot.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.5f));
+        slot.setFillColor(sf::Color(20, 10, 40));
+        slot.setOutlineColor(sf::Color(120, 80, 200));
+        slot.setOutlineThickness(2.0f);
+        window.draw(slot);
+    }
+    else if (prop.type == PropType::PILA) 
+    {
+        // Pila bautismal: bowl de piedra + agua + gema si aplica
+        float w = tile_size * 1.2f;
+        float h = tile_size * 0.9f;
+        
+        sf::RectangleShape bowl(sf::Vector2f(w, h * 0.6f));
+        bowl.setOrigin(sf::Vector2f(w / 2.0f, h * 0.6f));
+        bowl.setPosition(prop.position);
+        bowl.setFillColor(sf::Color(120, 120, 140));
+        bowl.setOutlineColor(sf::Color(60, 60, 80));
+        bowl.setOutlineThickness(2.0f);
+        window.draw(bowl);
+        
+        sf::RectangleShape water(sf::Vector2f(w * 0.85f, h * 0.2f));
+        water.setOrigin(sf::Vector2f(w * 0.425f, h * 0.1f));
+        water.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.6f + h * 0.1f));
+        water.setFillColor(sf::Color(100, 150, 200, 200));
+        window.draw(water);
+        
+        if (prop.state != PropState::AVAILABLE) 
+        {
+            float gem_r = tile_size * 0.2f;
+            sf::CircleShape gem(gem_r);
+            gem.setOrigin(sf::Vector2f(gem_r, gem_r));
+            gem.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.5f));
+            
+            if (prop.state == PropState::DEPLETED) 
+            {
+                gem.setFillColor(sf::Color(80, 40, 120));
+                gem.setOutlineColor(sf::Color(40, 20, 60));
+            } 
+            else 
+            {
+                gem.setFillColor(sf::Color(220, 120, 255));
+                gem.setOutlineColor(sf::Color(255, 220, 255));
+            }
+            gem.setOutlineThickness(2.0f);
+            window.draw(gem);
+        }
+    }
+    // terrain_generator.cpp — en draw_prop_fallback(), añade al final del if-else chain:
+    else if (prop.type == PropType::TEMPLE_WALL) 
+    {
+        float w = tile_size;
+        float h = tile_size;
+        sf::RectangleShape wall(sf::Vector2f(w, h));
+        wall.setOrigin(sf::Vector2f(w / 2.0f, h));
+        wall.setPosition(prop.position);
+        wall.setFillColor(sf::Color(90, 90, 110));
+        wall.setOutlineColor(sf::Color(50, 50, 70));
+        wall.setOutlineThickness(2.0f);
+        window.draw(wall);
     }
     // ... resto de tipos
 }

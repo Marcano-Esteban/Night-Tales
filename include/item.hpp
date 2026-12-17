@@ -3,16 +3,18 @@
 enum class ItemType 
 {
     NONE = 0,
-    WOOD_BRANCH,    
-    STONE,         
-    BERRY,         
-    MANGO,        
-    LIANA,        
-    DREAM_FLOWER,  
-    STONE_PICKAXE,  
-    STONE_KNIFE,    
-    STONE_SPEAR,        
-    SOUL_FRAGMENT, 
+    WOOD_BRANCH,
+    STONE,
+    BERRY,
+    MANGO,
+    LIANA,
+    DREAM_FLOWER,
+    STONE_PICKAXE,
+    STONE_KNIFE,
+    STONE_SPEAR,
+    SOUL_FRAGMENT,
+    SOUL_GEM,          
+    PURIFIED_SOUL_GEM,
     ITEM_COUNT
 };
 

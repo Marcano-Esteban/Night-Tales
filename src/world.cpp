@@ -483,10 +483,40 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
     {
         if (isla != central) temple_candidates.append(isla);
     }
-    if (!temple_candidates.is_empty()) 
+
+    // Asignar 4 islas especiales: 1 PORTAL + 3 TEMPLE (v1.3.0)
+    Designar::DynArray<Island*> candidates;
+    for (auto* isla : all_islands) 
     {
-        int idx = rng() % temple_candidates.size();
-        temple_candidates[idx]->tipo = IslandType::TEMPLE;
+        if (isla != central) candidates.append(isla);
+    }
+    
+    int need = 1 + config::TEMPLE_COUNT;  // 1 PORTAL + 3 TEMPLE = 4
+    Designar::DynArray<Island*> picked;
+    
+    for (int i = 0; i < need && !candidates.is_empty(); ++i) 
+    {
+        std::uniform_int_distribution<int> pick_dist(0, (int)candidates.size() - 1);
+        int idx = pick_dist(rng);
+        picked.append(candidates[idx]);
+        
+        // Quitar picked de candidates
+        Designar::DynArray<Island*> remaining;
+        for (int j = 0; j < (int)candidates.size(); ++j) 
+        {
+            if (j != idx) remaining.append(candidates[j]);
+        }
+        candidates = remaining;
+    }
+    
+    if (picked.size() >= 1) 
+    {
+        picked[0]->tipo = IslandType::PORTAL;
+    }
+    for (int i = 1; i < (int)picked.size(); ++i) 
+    {
+        picked[i]->tipo = IslandType::TEMPLE;
+        picked[i]->boss_variant = i;  // 1, 2, 3
     }
 
     // Si el layout es HEX_GRID, forzar REGILLA (el hex grid sin conexiones hex no tiene sentido)
@@ -708,6 +738,44 @@ const Island* World::get_temple_island() const
         if (isla->tipo == IslandType::TEMPLE) return isla;
     }
     return nullptr;
+}
+
+Island* World::get_portal_island() 
+{
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::PORTAL) return isla;
+    }
+    return nullptr;
+}
+
+const Island* World::get_portal_island() const 
+{
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::PORTAL) return isla;
+    }
+    return nullptr;
+}
+
+Designar::DynArray<Island*> World::get_temple_islands() 
+{
+    Designar::DynArray<Island*> result;
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::TEMPLE) result.append(isla);
+    }
+    return result;
+}
+
+Designar::DynArray<const Island*> World::get_temple_islands() const 
+{
+    Designar::DynArray<const Island*> result;
+    for (auto* isla : all_islands) 
+    {
+        if (isla->tipo == IslandType::TEMPLE) result.append(isla);
+    }
+    return result;
 }
 
 void World::travel_to(Island* target_island) 

@@ -20,7 +20,7 @@ namespace config
     // 1b. Historia
     // ========================================================================
     constexpr bool STORY_ENABLED_DEFAULT = true;
-    constexpr bool STORY_MARK_TEMPLE_ON_DIALOGUE = true;
+    constexpr bool STORY_MARK_PORTAL_ON_DIALOGUE = true;
 
     // ========================================================================
     // 1c. Cordura y vidas (v1.1.0)
@@ -52,8 +52,8 @@ namespace config
     // ========================================================================
     // 1d. Noche y flores de sueño
     // ========================================================================
-    constexpr float NIGHT_START = 0.6f;                     // inicio noche (time_of_day)
-    constexpr float NIGHT_END   = 0.9f;                     // fin noche
+    constexpr float NIGHT_START = 0.5f;                     // inicio noche (time_of_day)
+    constexpr float NIGHT_END   = 1.0f;                     // fin noche
     constexpr int   DREAM_FLOWER_COUNT = 3;                 // flores simultáneas en el mundo
     constexpr float DREAM_FLOWER_RESPAWN_DAYS = 1.0f;       // días para respawnear
 
@@ -98,6 +98,60 @@ namespace config
     constexpr int   PORTAL_FRAGMENT_COST      = 3;
     constexpr float PORTAL_DURATION_DAYS      = 10.0f;
     constexpr float CHAIN_VISUAL_RADIUS_MULT  = 0.5f;
+
+    // ========================================================================
+    // 1f. Templos y gemas
+    // ========================================================================
+    // Cada templo tiene una cerradura que consume fragmentos para abrirse.
+    constexpr int   TEMPLE_LOCK_FRAGMENT_COST = 1;
+    constexpr int   TEMPLE_COUNT              = 3;    // 3 templos en el mundo
+
+    // Estructura del templo
+    // Cuadrado 6x6 tiles con paredes de 1 tile. Hueco de 2 tiles en la pared
+    // sur (entrada). El TEMPLE_LOCK va en el hueco. El interior (4x4) tiene
+    // la PILA al norte y el BOSS al sur.
+    constexpr int   TEMPLE_SIZE_TILES                = 10;      // 6x6 tiles exterior
+    constexpr int   TEMPLE_GAP_TILES                 = 2;      // hueco en pared sur
+    constexpr float TEMPLE_CENTER_OFFSET_NORTH = (TEMPLE_SIZE_TILES / 2.0f + 1.5f) * TILE_SIZE; // centro del templo al norte del spawn
+    constexpr float PROP_TEMPLE_WALL_COLLISION_TILES = 0.6f;
+
+    // Colisiones de props nuevos
+    constexpr float PROP_TEMPLE_LOCK_COLLISION_TILES = 0.6f;
+    constexpr float PROP_PILA_COLLISION_TILES        = 0.4f;
+
+    // ========================================================================
+    // 1g. Jefes (v1.3.0 Sub-fase 2)
+    // ========================================================================
+    // Stats por variante
+    constexpr float BOSS_1_MAX_HP            = 80.0f;
+    constexpr float BOSS_1_MELEE_DAMAGE      = 12.0f;
+    constexpr float BOSS_1_TACKLE_DAMAGE     = 20.0f;
+    constexpr float BOSS_1_SPEED             = 75.0f;
+    constexpr float BOSS_1_RADIUS            = 25.0f;
+
+    constexpr float BOSS_2_MAX_HP            = 100.0f;
+    constexpr float BOSS_2_MELEE_DAMAGE      = 15.0f;
+    constexpr float BOSS_2_TACKLE_DAMAGE     = 25.0f;
+    constexpr float BOSS_2_SPEED             = 100.0f;
+    constexpr float BOSS_2_RADIUS            = 25.0f;
+
+    constexpr float BOSS_3_MAX_HP            = 120.0f;
+    constexpr float BOSS_3_MELEE_DAMAGE      = 18.0f;
+    constexpr float BOSS_3_TACKLE_DAMAGE     = 30.0f;
+    constexpr float BOSS_3_SPEED             = 85.0f;
+    constexpr float BOSS_3_RADIUS            = 28.0f;
+
+    // Comportamiento
+    constexpr float BOSS_CHASE_RADIUS        = 350.0f;
+    constexpr float BOSS_MELEE_RANGE         = 40.0f;
+    constexpr float BOSS_MELEE_COOLDOWN      = 1.5f;
+    constexpr float BOSS_TACKLE_RANGE_MIN    = 80.0f;
+    constexpr float BOSS_TACKLE_RANGE_MAX    = 200.0f;
+    constexpr float BOSS_TACKLE_TELEGRAPH    = 0.5f;
+    constexpr float BOSS_TACKLE_JUMP_TIME    = 0.3f;
+    constexpr float BOSS_TACKLE_COOLDOWN     = 3.0f;
+    constexpr float BOSS_TACKLE_HIT_RADIUS   = 50.0f;
+    constexpr float BOSS_TACKLE_JUMP_SPEED   = 400.0f;   // px/s durante el salto
 
     // ========================================================================
     // 2. Ventana y HUD

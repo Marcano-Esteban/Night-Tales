@@ -105,7 +105,16 @@ bool player::is_valid_position(float x, float y, const height_map& map, float ti
             if (dist < radius + prop.collision_radius) return false;
         }
         
-        if (prop.type == PropType::LARGE_ROCK || prop.type == PropType::HOUSE || prop.type == PropType::ALTAR) 
+       if (prop.type == PropType::LARGE_ROCK || prop.type == PropType::HOUSE || prop.type == PropType::ALTAR || 
+                prop.type == PropType::PILA || prop.type == PropType::TEMPLE_WALL) 
+        {
+            float dx = x - prop.position.x;
+            float dy = y - prop.position.y;
+            if (std::sqrt(dx*dx + dy*dy) < radius + prop.collision_radius) return false;
+        }
+        
+        // TEMPLE_LOCK: solo colisiona si está cerrada (AVAILABLE)
+        if (prop.type == PropType::TEMPLE_LOCK && prop.state == PropState::AVAILABLE) 
         {
             float dx = x - prop.position.x;
             float dy = y - prop.position.y;
@@ -113,11 +122,11 @@ bool player::is_valid_position(float x, float y, const height_map& map, float ti
         }
     }
     
-    // Colisión con criaturas (NUEVO): solo sombras vivas
+    // Colisión con criaturas: solo sombras y bosses vivos
     for (const auto& c : creatures) 
     {
         if (c.dead) continue;
-        if (c.type != CreatureType::SHADOW) continue;
+        if (c.type != CreatureType::SHADOW && !c.is_boss()) continue;
         
         float dx = x - c.position.x;
         float dy = y - c.position.y;

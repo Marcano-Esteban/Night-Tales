@@ -6,7 +6,7 @@
 #include "prop.hpp" 
 #include "creature.hpp"
 
-enum class IslandType { CENTRAL, VILLAGE, TEMPLE, RANDOM };
+enum class IslandType { CENTRAL, VILLAGE, TEMPLE, RANDOM, PORTAL };
 enum class ConnectionType { CHAIN, PORTAL };
 
 class Island;
@@ -53,6 +53,8 @@ public:
     bool explorada;
     bool modificada;
     Designar::DynArray<Anchor> anchors;
+    int boss_variant = 0;  
+    bool boss_defeated = false;
 
     Island(int id, IslandType tipo, int width, int height, unsigned int semilla, sf::Vector2f pos);
 
@@ -71,4 +73,5 @@ public:
     void add_neighbor(Island* neighbor, const Conexion& conexion);
     void generate_village_structures();
     void generate_temple_structures();  
+    void generate_portal_structures();  
 };

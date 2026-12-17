@@ -65,4 +65,8 @@ public:
     // Isla del templo (o nullptr si no existe)
     Island* get_temple_island();
     const Island* get_temple_island() const;
+    Island* get_portal_island();             
+    const Island* get_portal_island() const; 
+    Designar::DynArray<Island*> get_temple_islands();      
+    Designar::DynArray<const Island*> get_temple_islands() const;
 };

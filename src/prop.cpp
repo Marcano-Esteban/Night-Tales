@@ -17,7 +17,10 @@ const PropConfig& get_prop_config(PropType type)
         { 0.0f, 0, "",              30.0f },  // ALTAR
         { 0.0f, 0, "",              10.0f },  // DREAM_PORTAL
         { 0.0f, 0, "",              15.0f },  // ELDER
-    }; // "Radius" lo voy a dejar por que podria ser util mas adelante
+        { 0.0f, 0, "",              25.0f },  // TEMPLE_LOCK
+        { 0.0f, 0, "",              20.0f },  // PILA 
+        { 0.0f, 0, "",              25.0f },  // WALL
+    };
     return configs[(int)type];
 }
 

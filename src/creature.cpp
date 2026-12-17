@@ -8,6 +8,9 @@ float Creature::get_radius() const
         case CreatureType::SQUIRREL: return 10.0f;
         case CreatureType::BIRD:     return 8.0f;
         case CreatureType::SHADOW:   return 18.0f;
+        case CreatureType::BOSS_1:   return config::BOSS_1_RADIUS;
+        case CreatureType::BOSS_2:   return config::BOSS_2_RADIUS;
+        case CreatureType::BOSS_3:   return config::BOSS_3_RADIUS;
     }
     return 10.0f;
 }
@@ -18,6 +21,9 @@ float Creature::get_speed() const
         case CreatureType::SQUIRREL: return 60.0f;
         case CreatureType::BIRD:     return 100.0f;
         case CreatureType::SHADOW:   return 80.0f;
+        case CreatureType::BOSS_1:   return config::BOSS_1_SPEED;
+        case CreatureType::BOSS_2:   return config::BOSS_2_SPEED;
+        case CreatureType::BOSS_3:   return config::BOSS_3_SPEED;
     }
     return 60.0f;
 }
@@ -28,6 +34,9 @@ float Creature::get_max_hp() const
         case CreatureType::SQUIRREL: return 10.0f;
         case CreatureType::BIRD:     return 5.0f;
         case CreatureType::SHADOW:   return 30.0f;
+        case CreatureType::BOSS_1:   return config::BOSS_1_MAX_HP;
+        case CreatureType::BOSS_2:   return config::BOSS_2_MAX_HP;
+        case CreatureType::BOSS_3:   return config::BOSS_3_MAX_HP;
     }
     return 10.0f;
 }
@@ -38,8 +47,44 @@ const char* Creature::get_name() const
         case CreatureType::SQUIRREL: return "Ardilla";
         case CreatureType::BIRD:     return "Ave";
         case CreatureType::SHADOW:   return "Sombra";
+        case CreatureType::BOSS_1:   return "Guardian Rojo";
+        case CreatureType::BOSS_2:   return "Guardian Verde";
+        case CreatureType::BOSS_3:   return "Guardian Azul";
     }
     return "Criatura";
+}
+
+int Creature::get_boss_variant() const 
+{
+    if (type == CreatureType::BOSS_1) return 1;
+    if (type == CreatureType::BOSS_2) return 2;
+    if (type == CreatureType::BOSS_3) return 3;
+    return 0;
+}
+
+float Creature::get_melee_damage() const 
+{
+    switch (type) {
+        case CreatureType::BOSS_1: return config::BOSS_1_MELEE_DAMAGE;
+        case CreatureType::BOSS_2: return config::BOSS_2_MELEE_DAMAGE;
+        case CreatureType::BOSS_3: return config::BOSS_3_MELEE_DAMAGE;
+        default: return config::SHADOW_ATTACK_DAMAGE;  // sombra
+    }
+}
+
+float Creature::get_tackle_damage() const 
+{
+    switch (type) {
+        case CreatureType::BOSS_1: return config::BOSS_1_TACKLE_DAMAGE;
+        case CreatureType::BOSS_2: return config::BOSS_2_TACKLE_DAMAGE;
+        case CreatureType::BOSS_3: return config::BOSS_3_TACKLE_DAMAGE;
+        default: return 0.0f;
+    }
+}
+
+bool Creature::is_hostile() const 
+{
+    return type == CreatureType::SHADOW || is_boss();
 }
 
 CreatureManager::CreatureManager() 
@@ -128,19 +173,10 @@ void CreatureManager::generate_for_island(unsigned int island_seed, const height
 }
 
 
-void CreatureManager::update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night)                                      
+void CreatureManager::update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night)                              
 {
-    // =====================================================================
-    // FSM (Finite State Machine) para IA de criaturas.
-    // Estados: IDLE, WANDER, FLEE, CHASE, ATTACK, DEAD.
-    //
-    // Para migrar a árbol de decisión en el futuro:
-    //   Cada caso del switch es una función que recibe el estado actual
-    //   y devuelve el siguiente. Basta reemplazar el switch por una
-    //   llamada a decide_next_state(creature, player, world_state).
-    // =====================================================================
-
     (void)playtime;
+    
     sf::Vector2f player_pos = player_ref.get_position();
     
     auto move_creature = [&](Creature& c, sf::Vector2f dir) 
@@ -152,11 +188,30 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
         dir.y /= len;
         
         float speed = c.get_speed();
-        // Buff de noche para sombras
-        if (is_night && c.type == CreatureType::SHADOW) speed *= 1.5f;
+        if (is_night && (c.type == CreatureType::SHADOW)) speed *= 1.5f;
         
         float nx = c.position.x + dir.x * speed * dt;
         float ny = c.position.y + dir.y * speed * dt;
+        
+        int tx = (int)(nx / tile_size + map.width / 2.0f);
+        int ty = (int)(ny / tile_size + map.height / 2.0f);
+        if (tx >= 0 && tx < map.width && ty >= 0 && ty < map.height && map.at(tx, ty) > 0.35f) 
+        {
+            c.position.x = nx;
+            c.position.y = ny;
+        }
+    };
+    
+    auto move_creature_fast = [&](Creature& c, sf::Vector2f dir, float speed_override) 
+    {
+        if (dir.x == 0.0f && dir.y == 0.0f) return;
+        float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+        if (len < 0.001f) return;
+        dir.x /= len;
+        dir.y /= len;
+        
+        float nx = c.position.x + dir.x * speed_override * dt;
+        float ny = c.position.y + dir.y * speed_override * dt;
         
         int tx = (int)(nx / tile_size + map.width / 2.0f);
         int ty = (int)(ny / tile_size + map.height / 2.0f);
@@ -190,11 +245,154 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
     {
         if (c.dead) continue;
         if (c.attack_cooldown > 0.0f) c.attack_cooldown -= dt;
+        if (c.tackle_cooldown > 0.0f) c.tackle_cooldown -= dt;
         
-        // Distancia al jugador
         sf::Vector2f to_player = player_pos - c.position;
         float dist_to_player = std::sqrt(to_player.x * to_player.x + to_player.y * to_player.y);
         
+        // ============================================================
+        // BOSS FSM (rama separada por claridad y mantenibilidad)
+        // ============================================================
+        if (c.is_boss()) 
+        {
+            // Si aggro deshabilitado (cerradura cerrada), el boss no hace nada
+            if (!c.boss_aggro_enabled) 
+            {
+                c.state = CreatureState::IDLE;
+                continue;
+            }
+            
+            switch (c.state) 
+            {
+                case CreatureState::IDLE:
+                {
+                    c.state_timer -= dt;
+                    if (dist_to_player < config::BOSS_CHASE_RADIUS) 
+                    {
+                        c.state = CreatureState::CHASE;
+                        c.state_timer = 5.0f;
+                    } 
+                    else if (c.state_timer <= 0.0f) 
+                    {
+                        pick_wander_target(c);
+                        c.state = CreatureState::WANDER;
+                        c.state_timer = 3.0f;
+                    }
+                    break;
+                }
+                
+                case CreatureState::WANDER:
+                {
+                    sf::Vector2f to_target = c.wander_target - c.position;
+                    float t_dist = std::sqrt(to_target.x * to_target.x + to_target.y * to_target.y);
+                    if (t_dist > 5.0f) move_creature(c, to_target);
+                    else { c.state = CreatureState::IDLE; c.state_timer = 1.0f; break; }
+                    
+                    if (dist_to_player < config::BOSS_CHASE_RADIUS) 
+                    {
+                        c.state = CreatureState::CHASE;
+                        c.state_timer = 5.0f;
+                    }
+                    break;
+                }
+                
+                case CreatureState::CHASE:
+                {
+                    // Decidir: melee, tackle o acercarse
+                    if (dist_to_player < config::BOSS_MELEE_RANGE) 
+                    {
+                        c.state = CreatureState::ATTACK;
+                        c.state_timer = 3.0f;
+                    } 
+                    else if (dist_to_player >= config::BOSS_TACKLE_RANGE_MIN && 
+                             dist_to_player <= config::BOSS_TACKLE_RANGE_MAX && 
+                             c.tackle_cooldown <= 0.0f) 
+                    {
+                        c.state = CreatureState::TACKLE_PREP;
+                        c.tackle_timer = config::BOSS_TACKLE_TELEGRAPH;
+                        c.tackle_target = player_pos;   // guardar posición del jugador AHORA
+                        c.tackle_hit = false;
+                    } 
+                    else 
+                    {
+                        move_creature(c, to_player);
+                    }
+                    
+                    // Salir si jugador se aleja mucho
+                    if (dist_to_player > config::BOSS_CHASE_RADIUS * 1.5f) 
+                    {
+                        c.state = CreatureState::IDLE;
+                        c.state_timer = 2.0f;
+                    }
+                    break;
+                }
+                
+                case CreatureState::ATTACK:
+                {
+                    if (dist_to_player > config::BOSS_MELEE_RANGE * 1.5f) 
+                    {
+                        c.state = CreatureState::CHASE;
+                        c.state_timer = 5.0f;
+                    } 
+                    else if (c.attack_cooldown <= 0.0f) 
+                    {
+                        player_ref.damage(c.get_melee_damage());
+                        c.attack_cooldown = config::BOSS_MELEE_COOLDOWN;
+                    }
+                    break;
+                }
+                
+                case CreatureState::TACKLE_PREP:
+                {
+                    // Boss quieto, agachado (telegraph visual = más oscuro)
+                    c.tackle_timer -= dt;
+                    if (c.tackle_timer <= 0.0f) 
+                    {
+                        c.state = CreatureState::TACKLE_JUMP;
+                        c.tackle_timer = config::BOSS_TACKLE_JUMP_TIME;
+                    }
+                    break;
+                }
+                
+                case CreatureState::TACKLE_JUMP:
+                {
+                    // Moverse rápido hacia tackle_target
+                    sf::Vector2f to_target = c.tackle_target - c.position;
+                    float t_dist = std::sqrt(to_target.x * to_target.x + to_target.y * to_target.y);
+                    
+                    if (t_dist > 10.0f) 
+                    {
+                        move_creature_fast(c, to_target, config::BOSS_TACKLE_JUMP_SPEED);
+                    }
+                    
+                    // Check de hit (una sola vez por salto)
+                    if (!c.tackle_hit && dist_to_player < config::BOSS_TACKLE_HIT_RADIUS) 
+                    {
+                        player_ref.damage(c.get_tackle_damage());
+                        c.tackle_hit = true;
+                    }
+                    
+                    c.tackle_timer -= dt;
+                    if (c.tackle_timer <= 0.0f || t_dist < 15.0f) 
+                    {
+                        c.tackle_cooldown = config::BOSS_TACKLE_COOLDOWN;
+                        c.tackle_hit = false;
+                        c.state = CreatureState::CHASE;
+                        c.state_timer = 5.0f;
+                    }
+                    break;
+                }
+                
+                default:
+                    c.state = CreatureState::IDLE;
+                    break;
+            }
+            continue;   // bosses no pasan al FSM normal
+        }
+        
+        // ============================================================
+        // FSM NORMAL (ardillas, aves, sombras) - sin cambios
+        // ============================================================
         switch (c.state) 
         {
             case CreatureState::IDLE:
@@ -206,7 +404,6 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                     c.state = CreatureState::WANDER;
                     c.state_timer = 3.0f;
                 }
-                // Si jugador se acerca, huir (pasivas) o perseguir (hostiles)
                 if (c.is_hostile() && dist_to_player < config::SHADOW_CHASE_RADIUS) 
                 {
                     c.state = CreatureState::CHASE;
@@ -223,22 +420,14 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
+            
             case CreatureState::WANDER:
             {
-                // Moverse hacia wander_target
                 sf::Vector2f to_target = c.wander_target - c.position;
                 float t_dist = std::sqrt(to_target.x * to_target.x + to_target.y * to_target.y);
                 
-                if (t_dist > 5.0f) 
-                {
-                    move_creature(c, to_target);
-                } 
-                else 
-                {
-                    c.state = CreatureState::IDLE;
-                    c.state_timer = 1.0f + (rng() % 3);
-                    break;
-                }
+                if (t_dist > 5.0f) move_creature(c, to_target);
+                else { c.state = CreatureState::IDLE; c.state_timer = 1.0f + (rng() % 3); break; }
                 
                 c.state_timer -= dt;
                 if (c.state_timer <= 0.0f) 
@@ -247,7 +436,6 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                     c.state_timer = 2.0f;
                 }
                 
-                // Chequeos de jugador
                 if (c.is_hostile() && dist_to_player < config::SHADOW_CHASE_RADIUS) 
                 {
                     c.state = CreatureState::CHASE;
@@ -264,18 +452,16 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
+            
             case CreatureState::FLEE:
             {
-                // Huir: moverse en dirección opuesta al jugador
                 if (dist_to_player > 0.001f) 
                 {
                     sf::Vector2f away = -to_player;
                     move_creature(c, away);
                 }
-                
                 c.state_timer -= dt;
                 float flee_r = (c.type == CreatureType::BIRD) ? config::BIRD_FLEE_RADIUS : config::SQUIRREL_FLEE_RADIUS;
-                
                 if (c.state_timer <= 0.0f || dist_to_player > flee_r * 1.5f) 
                 {
                     pick_wander_target(c);
@@ -284,20 +470,18 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
+            
             case CreatureState::CHASE:
             {
-                // Perseguir al jugador
                 if (dist_to_player > config::SHADOW_ATTACK_RADIUS) 
                 {
                     move_creature(c, to_player);
                 } 
                 else 
                 {
-                    // Muy cerca: pasar a ATTACK (aunque el daño no se aplica aún)
                     c.state = CreatureState::ATTACK;
                     c.state_timer = 3.0f;
                 }
-                
                 c.state_timer -= dt;
                 if (c.state_timer <= 0.0f || dist_to_player > config::SHADOW_CHASE_RADIUS * 1.5f) 
                 {
@@ -307,9 +491,9 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
+            
             case CreatureState::ATTACK:
             {
-                // En rango de ataque: golpear si cooldown listo
                 if (dist_to_player > config::SHADOW_ATTACK_RADIUS * 1.5f) 
                 {
                     c.state = CreatureState::CHASE;
@@ -317,11 +501,9 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 } 
                 else if (c.attack_cooldown <= 0.0f) 
                 {
-                    // Golpear al jugador
                     player_ref.damage(config::SHADOW_ATTACK_DAMAGE);
                     c.attack_cooldown = config::SHADOW_ATTACK_COOLDOWN;
                 }
-                
                 c.state_timer -= dt;
                 if (c.state_timer <= 0.0f) 
                 {
@@ -330,6 +512,7 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
+            
             default:
                 break;
         }
@@ -407,6 +590,68 @@ void CreatureManager::draw(sf::RenderWindow& window, float playtime)
                 }
                 break;
             }
+            case CreatureType::BOSS_1:
+            case CreatureType::BOSS_2:
+            case CreatureType::BOSS_3:
+            {
+                // Colores por variante
+                sf::Color body_color(30, 20, 40, 240);
+                sf::Color outline_color(200, 50, 50);   // rojo por defecto
+                sf::Color eye_color(255, 80, 80);
+                
+                if (c.type == CreatureType::BOSS_2) 
+                {
+                    outline_color = sf::Color(50, 200, 50);
+                    eye_color = sf::Color(80, 255, 80);
+                } 
+                else if (c.type == CreatureType::BOSS_3) 
+                {
+                    outline_color = sf::Color(50, 50, 200);
+                    eye_color = sf::Color(80, 80, 255);
+                }
+                
+                // Preparación del tackle: boss más oscuro (telegraph)
+                if (c.state == CreatureState::TACKLE_PREP) 
+                {
+                    body_color = sf::Color(10, 5, 15, 255);
+                    outline_color = sf::Color(outline_color.r / 2, outline_color.g / 2, outline_color.b / 2);
+                }
+                
+                // Cuerpo (rectángulo vertical, más grande que sombra)
+                float w = 42.0f;
+                float h = 68.0f;
+                sf::RectangleShape body(sf::Vector2f(w, h));
+                body.setOrigin(sf::Vector2f(w / 2.0f, h));
+                body.setPosition(c.position);
+                body.setFillColor(body_color);
+                body.setOutlineColor(outline_color);
+                body.setOutlineThickness(3.0f);
+                window.draw(body);
+                
+                // Cabeza (círculo)
+                float head_r = 16.0f;
+                sf::CircleShape head(head_r);
+                head.setOrigin(sf::Vector2f(head_r, head_r));
+                head.setPosition(sf::Vector2f(c.position.x, c.position.y - h - head_r * 0.5f));
+                head.setFillColor(body_color);
+                head.setOutlineColor(outline_color);
+                head.setOutlineThickness(3.0f);
+                window.draw(head);
+                
+                // Ojos brillantes
+                float eye_r = 3.5f;
+                float eye_offset = 7.0f;
+                float eye_y = c.position.y - h - head_r * 0.5f;
+                for (int i = -1; i <= 1; i += 2) 
+                {
+                    sf::CircleShape eye(eye_r);
+                    eye.setOrigin(sf::Vector2f(eye_r, eye_r));
+                    eye.setPosition(sf::Vector2f(c.position.x + i * eye_offset, eye_y));
+                    eye.setFillColor(eye_color);
+                    window.draw(eye);
+                }
+                break;
+            }
         }
     }
 }
@@ -449,4 +694,17 @@ int CreatureManager::count_alive() const
     int n = 0;
     for (const auto& c : creatures) if (!c.dead) n++;
     return n;
+}
+
+void CreatureManager::spawn_boss(CreatureType type, sf::Vector2f pos) 
+{
+    Creature c;
+    c.id = next_id++;
+    c.type = type;
+    c.max_hp = c.get_max_hp();
+    c.hp = c.max_hp;
+    c.state = CreatureState::IDLE;
+    c.state_timer = 1.5f;
+    c.position = pos;
+    creatures.append(c);
 }

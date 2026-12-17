@@ -22,8 +22,22 @@ void Island::load()
     terrain.generate_props(config::TILE_SIZE, this->props);
     generate_village_structures();
     generate_temple_structures();
+    generate_portal_structures();
     creature_manager.clear();
-    creature_manager.generate_for_island(semilla, terrain.get_height_map(), config::TILE_SIZE, tipo == IslandType::CENTRAL, tipo == IslandType::TEMPLE);                            
+    creature_manager.generate_for_island(semilla, terrain.get_height_map(), config::TILE_SIZE, tipo == IslandType::CENTRAL, false);                                       
+                          
+    if (tipo == IslandType::TEMPLE && boss_variant > 0 && !boss_defeated) 
+    {
+        CreatureType boss_type = CreatureType::BOSS_1;
+        if (boss_variant == 2) boss_type = CreatureType::BOSS_2;
+        else if (boss_variant == 3) boss_type = CreatureType::BOSS_3;
+        
+        sf::Vector2f spawn_ref = terrain.find_spawn_point(config::TILE_SIZE);
+        sf::Vector2f center = spawn_ref + sf::Vector2f(0.0f, -config::TEMPLE_CENTER_OFFSET_NORTH);
+        sf::Vector2f boss_pos = center + sf::Vector2f(0.0f, config::TILE_SIZE * 1.0f);
+        
+        creature_manager.spawn_boss(boss_type, boss_pos);
+    }
 
     for (const auto& delta : prop_deltas) 
     {
@@ -58,9 +72,14 @@ void Island::unload()
 
 void Island::update_props(float playtime, float day_duration)
 {
-    if (!is_loaded) return;   // Solo actualiza la isla activa
+    if (!is_loaded) return;
     for (auto& prop : props) 
     {
+        // PILA y TEMPLE_LOCK son máquinas de estado, no respawnean por timer.
+        // No deben pasar por la lógica de respawn.
+        if (prop.type == PropType::PILA) continue;
+        if (prop.type == PropType::TEMPLE_LOCK) continue;
+        
         if (prop.state != PropState::DEPLETED) continue;
         if (playtime >= prop.respawn_at_playtime) 
         {
@@ -164,7 +183,6 @@ void Island::generate_temple_structures()
 {
     if (tipo != IslandType::TEMPLE) return;
     
-    // Referencia: punto de spawn (donde el jugador aparecería por primera vez)
     sf::Vector2f ref = terrain.find_spawn_point(config::TILE_SIZE);
     const auto& hmap = terrain.get_height_map();
     
@@ -176,7 +194,89 @@ void Island::generate_temple_structures()
         return true;
     };
     
-    // Altar: 100 unidades al norte del spawn
+    const float tile = config::TILE_SIZE;
+    const int size   = config::TEMPLE_SIZE_TILES;
+    const int gap    = config::TEMPLE_GAP_TILES;
+    const int half   = size / 2;
+    
+    // Centro del templo (referencia para todo)
+    sf::Vector2f center = ref + sf::Vector2f(0.0f, -config::TEMPLE_CENTER_OFFSET_NORTH);
+    
+    // === PAREDES: perímetro del cuadrado, menos hueco sur ===
+    for (int ty = 0; ty < size; ++ty) 
+    {
+        for (int tx = 0; tx < size; ++tx) 
+        {
+            bool is_border = (tx == 0 || tx == size - 1 || ty == 0 || ty == size - 1);
+            if (!is_border) continue;
+            
+            // Hueco en la pared sur (ty == size-1)
+            if (ty == size - 1) 
+            {
+                int gap_start = half - gap / 2;
+                int gap_end   = gap_start + gap;
+                if (tx >= gap_start && tx < gap_end) continue;
+            }
+            
+            float wx = center.x + (tx - half + 0.5f) * tile;
+            float wy = center.y + (ty - half + 0.5f) * tile;
+            sf::Vector2f pos(wx, wy);
+            
+            if (!is_valid_land(pos)) continue;
+            
+            Prop wall;
+            wall.position = pos;
+            wall.type = PropType::TEMPLE_WALL;
+            wall.collision_radius = tile * config::PROP_TEMPLE_WALL_COLLISION_TILES;
+            wall.color = sf::Color(100, 100, 120);
+            wall.state = PropState::AVAILABLE;
+            props.append(wall);
+        }
+    }
+    
+    // === CERRADURA en el centro del hueco sur ===
+    sf::Vector2f lock_pos = center + sf::Vector2f(0.0f, (half - 0.5f) * tile);
+    if (is_valid_land(lock_pos)) 
+    {
+        Prop lock;
+        lock.position = lock_pos;
+        lock.type = PropType::TEMPLE_LOCK;
+        lock.collision_radius = tile * config::PROP_TEMPLE_LOCK_COLLISION_TILES;
+        lock.color = sf::Color(80, 80, 100);
+        lock.state = PropState::AVAILABLE;
+        props.append(lock);
+    }
+    
+    // === PILA: pegada al muro norte interior ===
+    sf::Vector2f pila_pos = center + sf::Vector2f(0.0f, -(half - 1.5f) * tile);
+    if (is_valid_land(pila_pos)) 
+    {
+        Prop pila;
+        pila.position = pila_pos;
+        pila.type = PropType::PILA;
+        pila.collision_radius = tile * config::PROP_PILA_COLLISION_TILES;
+        pila.color = sf::Color(140, 140, 160);
+        pila.state = PropState::AVAILABLE;
+        props.append(pila);
+    }
+}
+
+void Island::generate_portal_structures() 
+{
+    if (tipo != IslandType::PORTAL) return;
+    
+    sf::Vector2f ref = terrain.find_spawn_point(config::TILE_SIZE);
+    const auto& hmap = terrain.get_height_map();
+    
+    auto is_valid_land = [&](sf::Vector2f pos) -> bool {
+        int tx = (int)(pos.x / config::TILE_SIZE + hmap.width / 2.0f);
+        int ty = (int)(pos.y / config::TILE_SIZE + hmap.height / 2.0f);
+        if (tx < 0 || tx >= hmap.width || ty < 0 || ty >= hmap.height) return false;
+        if (hmap.at(tx, ty) <= 0.35f) return false;
+        return true;
+    };
+    
+    // ALTAR FINAL: 100px al norte del spawn
     sf::Vector2f altar_pos = ref + sf::Vector2f(0, -config::TEMPLE_ALTAR_OFFSET_NORTH);
     if (is_valid_land(altar_pos)) 
     {
@@ -189,14 +289,14 @@ void Island::generate_temple_structures()
         props.append(altar);
     }
     
-    // Portal: 240 unidades al norte (más allá del altar)
+    // DREAM_PORTAL: 240px al norte del spawn (detrás del altar)
     sf::Vector2f portal_pos = ref + sf::Vector2f(0, -config::TEMPLE_PORTAL_OFFSET_NORTH);
     if (is_valid_land(portal_pos)) 
     {
         Prop portal;
         portal.position = portal_pos;
         portal.type = PropType::DREAM_PORTAL;
-        portal.collision_radius = 0.0f;   // sin colisión: se puede atravesar
+        portal.collision_radius = 0.0f; 
         portal.color = sf::Color(80, 40, 120);
         portal.state = PropState::AVAILABLE;
         props.append(portal);
@@ -231,9 +331,25 @@ void Island::add_neighbor(Island* neighbor, const Conexion& conexion)
 
 void Island::update_creatures(float dt, float playtime, player& player_ref, bool is_night) 
 {
+    // Boss aggro: solo si la cerradura está abierta (GONE) o no hay cerradura
+    bool lock_open = true;
+    for (const auto& p : props) 
+    {
+        if (p.type == PropType::TEMPLE_LOCK && p.state == PropState::AVAILABLE) 
+        {
+            lock_open = false;
+            break;
+        }
+    }
+    
+    for (auto& c : creature_manager.get_all()) 
+    {
+        if (c.is_boss()) c.boss_aggro_enabled = lock_open;
+    }
+    
     creature_manager.update(dt, playtime, player_ref, terrain.get_height_map(), config::TILE_SIZE, is_night);
-                             
 }
+                             
 
 void Island::draw_creatures(sf::RenderWindow& window, float playtime) 
 {

@@ -1,0 +1,26 @@
+v1.3.1: fixes de spawn y templo + limpieza de portal
+
+Fixes:
+- island.cpp: is_temple hardcodeado a false en load() -> ardillas/aves spawneaban
+  en TEMPLE. Ahora is_temple = (tipo == IslandType::TEMPLE).
+- island.cpp: boss spawn sin validar terreno. Si la posicion del boss no es tierra
+  (height_map > 0.35), fallback al centro del templo.
+- island.cpp: pila hardcodeada a -72px (-1.5 tiles). Ahora escala con TEMPLE_SIZE_TILES
+  via -(half - 1.5) * tile. Con size=6 sin cambios; con size=8 o 10 la pila se
+  mantiene pegada al muro norte interior.
+- game.cpp: doble llamada a find_interactable_portal en draw_interaction_prompt.
+  Ahora se pasa out_conn en la primera llamada y se reutiliza.
+
+Refactor:
+- game.cpp: eliminado bloque "Necesitamos saber el estado del portal -> re-buscar"
+  en draw_interaction_prompt (ya no hace falta).
+
+Tests: 21 OK, 0 fallos.
+
+Pendiente v1.3.2 / v1.4.0:
+- Iguanas (criatura diurna, hostil) + colision
+- Cambio de modelo: iguanas de dia / sombras de noche
+- Tests: criaturas (FSM), crafting, inventory con SOUL_FRAGMENT/PURIFIED_SOUL_GEM
+- Refactor: extraer is_valid_land a metodo privado de Island (3 copias actuales)
+- Cinematica de victoria
+- Acertijos de jefes (opcional)s

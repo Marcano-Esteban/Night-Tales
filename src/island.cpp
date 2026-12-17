@@ -24,18 +24,33 @@ void Island::load()
     generate_temple_structures();
     generate_portal_structures();
     creature_manager.clear();
-    creature_manager.generate_for_island(semilla, terrain.get_height_map(), config::TILE_SIZE, tipo == IslandType::CENTRAL, false);                                       
+    creature_manager.generate_for_island(semilla, terrain.get_height_map(), config::TILE_SIZE, tipo == IslandType::CENTRAL, tipo == IslandType::TEMPLE);                                     
                           
     if (tipo == IslandType::TEMPLE && boss_variant > 0 && !boss_defeated) 
     {
         CreatureType boss_type = CreatureType::BOSS_1;
         if (boss_variant == 2) boss_type = CreatureType::BOSS_2;
         else if (boss_variant == 3) boss_type = CreatureType::BOSS_3;
-        
+
         sf::Vector2f spawn_ref = terrain.find_spawn_point(config::TILE_SIZE);
         sf::Vector2f center = spawn_ref + sf::Vector2f(0.0f, -config::TEMPLE_CENTER_OFFSET_NORTH);
         sf::Vector2f boss_pos = center + sf::Vector2f(0.0f, config::TILE_SIZE * 1.0f);
-        
+
+        // Validar terreno: si la posición del boss no es tierra, caer al centro
+        const auto& hmap = terrain.get_height_map();
+        auto is_valid_land = [&](sf::Vector2f pos) -> bool {
+            int tx = (int)(pos.x / config::TILE_SIZE + hmap.width / 2.0f);
+            int ty = (int)(pos.y / config::TILE_SIZE + hmap.height / 2.0f);
+            if (tx < 0 || tx >= hmap.width || ty < 0 || ty >= hmap.height) return false;
+            if (hmap.at(tx, ty) <= 0.35f) return false;
+            return true;
+        };
+
+        if (!is_valid_land(boss_pos)) 
+        {
+            boss_pos = center;
+        }
+
         creature_manager.spawn_boss(boss_type, boss_pos);
     }
 

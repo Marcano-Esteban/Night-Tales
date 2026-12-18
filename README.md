@@ -44,44 +44,82 @@ El objetivo: **reunir 3 gemas del alma, purificarlas con flores de sueño y acti
 
 ## 🧱 Requisitos
 
-### Requisitos comunes
+Night Tales necesita **tres cosas** para compilar:
 
-- **Compilador C++17**: GCC 11+, Clang 14+, MSVC 2022 o Apple Clang 14+.
-- **CMake 3.24+** (recomendado) **o Make** (según el sistema).
-- **SFML 3.0**: se descarga automáticamente vía FetchContent si compilas con CMake. Con Make, debes instalarlo en el sistema.
-- **DeSiGNAR**: clonado en `DeSiGNAR/` dentro del proyecto.
+1. **Compilador de C++17**: GCC 11+, Clang 14+, MSVC 2022 o Apple Clang 14+.
+2. **CMake 3.24+** (recomendado) **o Make** (alternativa).
+3. **SFML 3.0**: se descarga automáticamente si compilas con CMake. Si usas Make, hay que instalarlo en el sistema.
+
+**DeSiGNAR ya viene incluido en el repositorio** (`lib/DeSiGNAR/`). No hay que descargarlo ni instalarlo aparte.
+
+### Paso 0 — Verifica que tienes las herramientas
+
+Antes de compilar, comprueba qué tienes instalado. Abre una terminal (Linux/macOS) o PowerShell/MSYS2 (Windows) y ejecuta estos comandos uno por uno:
 
 ```bash
-git clone https://github.com/r3mmurd/DeSiGNAR.git
+cmake --version      # debe decir "cmake version 3.24" o superior
+make --version       # debe decir "GNU Make 4.x" (Linux/macOS/MinGW)
+g++ --version        # debe decir "g++ (GCC) 11" o superior (Linux/MinGW)
 ```
+
+**Resultado esperado**: cada comando imprime un número de versión y no da error. Si algún comando dice `command not found` / `no se reconoce como un comando`, revisa esta tabla:
+
+| Comando que falla | Qué significa | Cómo instalarlo |
+|---|---|---|
+| `cmake` | Falta CMake | Linux: `sudo pacman -S cmake` o `sudo apt install cmake` · macOS: `brew install cmake` · Windows (MSYS2): `pacman -S mingw-w64-ucrt-x86_64-cmake` |
+| `make` | Falta Make | Linux: `sudo pacman -S make` o `sudo apt install build-essential` · macOS: `xcode-select --install` · Windows (MSYS2): `pacman -S mingw-w64-ucrt-x86_64-make` |
+| `g++` | Falta compilador | Linux: `sudo pacman -S gcc` o `sudo apt install build-essential` · macOS: `xcode-select --install` · Windows (MSYS2): `pacman -S mingw-w64-ucrt-x86_64-gcc` |
+
+### ¿Cuál usar, CMake o Make?
+
+- **Si no sabes cuál elegir → usa CMake.** Funciona igual en las 3 OSes y descarga SFML automáticamente. No requiere instalar SFML manualmente.
+- **Make** es más rápido si ya tienes SFML instalado, pero requiere esa dependencia del sistema.
+
+> **Elige UNA opción por sistema**, no hace falta usar las dos. Los binarios generados son idénticos.
 
 ### Requisitos por sistema operativo
 
-| SO | Compilador recomendado | Build system | Notas |
+| SO | Compilador recomendado | Build system | SFML |
 |---|---|---|---|
-| **Linux** | GCC 11+ / Clang 14+ | Make o CMake | SFML vía `pacman`/`apt` o FetchContent |
-| **macOS** | Xcode CLT (Apple Clang) | Make o CMake | SFML vía `brew` o FetchContent |
-| **Windows** | MinGW-w64 (MSYS2) o MSVC | CMake (recomendado) o Make (MinGW) | SFML vía FetchContent |
+| **Linux** | GCC 11+ / Clang 14+ | CMake o Make | Vía `pacman`/`apt` (Make) o FetchContent (CMake) |
+| **macOS** | Xcode CLT (Apple Clang) | CMake o Make | Vía `brew` (Make) o FetchContent (CMake) |
+| **Windows** | MSVC 2022 o MinGW-w64 (MSYS2) | CMake (recomendado) o Make (MinGW) | FetchContent (CMake) o `pacman` (Make) |
 
 ---
 
 ## 🚀 Compilación
 
-> **Importante**: todos los comandos se ejecutan desde la **raíz del proyecto** (donde está este README). Si ves errores como `make: *** No se encontró ningún makefile`, estás en el directorio equivocado.
+> **Importante**: todos los comandos se ejecutan desde la **raíz del proyecto** (donde está este README). Si ves errores como `make: *** No se encontró ningún makefile`, estás en el directorio equivocado (`cd ..` hasta la raíz).
 
 ### Linux
 
-#### Opción A — Con Make (rápido para desarrollo)
+#### Opción A — CMake (recomendado, multiplataforma)
 
 ```bash
-# Instalar dependencias (solo la primera vez)
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./night_tales
+```
+
+Si SFML no está instalado en el sistema, CMake lo descarga y compila vía FetchContent (tarda ~2-3 minutos la primera vez).
+
+> Si ves `Configuring done` y `Generating done` al final del primer comando, todo salió bien. Si aparece `CMake Error`, revisa la sección **Solución de problemas**.
+
+#### Opción B — Make (rápido para desarrollo)
+
+Requiere SFML 3 instalado en el sistema:
+
+```bash
 # Arch/CachyOS:
 sudo pacman -S sfml
 
 # Debian/Ubuntu:
 sudo apt install libsfml-dev
+```
 
-# Compilar y ejecutar
+Luego:
+
+```bash
 make          # compila solo lo que cambió
 make run      # compila (si hace falta) y ejecuta
 make test     # ejecuta los tests
@@ -89,33 +127,34 @@ make clean    # limpia build/
 make rebuild  # clean + all
 ```
 
-#### Opción B — Con CMake (recomendado, multiplataforma)
-
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./night_tales
-```
-
-Si SFML no está instalado en el sistema, CMake lo descarga y compila automáticamente vía FetchContent (tarda ~2-3 minutos la primera vez).
-
 ### macOS
 
+**Instalar dependencias** (solo la primera vez):
+
 ```bash
-# Instalar dependencias (solo la primera vez)
 brew install sfml pkg-config
+```
 
-# Opción A — Make
-make
-make run
+Si no tienes `brew`: instálalo siguiendo las instrucciones de [brew.sh](https://brew.sh).
 
-# Opción B — CMake
+Luego elige **una** de las dos opciones:
+
+#### Opción A — CMake (recomendado)
+
+```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./night_tales
 ```
 
-### Windows — MSYS2 + MinGW (recomendado)
+#### Opción B — Make
+
+```bash
+make
+make run
+```
+
+### Windows — MSYS2 + MinGW (recomendado para usar Make)
 
 **Instalación previa** (solo la primera vez):
 
@@ -130,15 +169,21 @@ cmake --build build
    ```
 4. Opcional: añade `C:\msys64\ucrt64\bin` al `PATH` de Windows para poder ejecutar el `.exe` desde cmd/PowerShell.
 
-**Compilación**:
+**Compilación** — elige **una** de las dos opciones:
+
+#### Opción A — CMake (recomendado, SFML se descarga solo)
 
 ```bash
-# Opción A — CMake (recomendado, SFML se descarga solo)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./night_tales.exe
+```
 
-# Opción B — Make (si instalaste SFML vía pacman)
+Si ves `Configuring done` y `Generating done` al final, todo salió bien. La primera vez tarda 3-5 minutos porque descarga y compila SFML.
+
+#### Opción B — Make (requiere SFML instalado vía pacman)
+
+```bash
 pacman -S mingw-w64-ucrt-x86_64-sfml
 make SFML_PATH=C:/msys64/ucrt64
 make run
@@ -148,7 +193,7 @@ Si `-march=native` falla en tu MinGW, ejecuta `make ARCH_FLAGS=` (vacío).
 
 ### Windows — MSVC (Visual Studio 2022)
 
-La opción más simple si tienes Visual Studio:
+La opción más simple si tienes Visual Studio (el Makefile no aplica con MSVC):
 
 ```powershell
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -182,8 +227,10 @@ Debe mostrar `21 tests OK, 0 fallos`.
 | `fatal error: SFML/Graphics.hpp: No such file` | SFML no instalado | Compila con CMake (FetchContent) o instala SFML del sistema |
 | `cannot find -lsfml-graphics` (Windows/MinGW) | SFML no está en la ruta esperada | `make SFML_PATH=C:/ruta/a/SFML` |
 | `-march=native` no reconocido (MinGW) | GCC viejo o específico | `make ARCH_FLAGS=` |
-| `DeSiGNAR/array.hpp: No such file` | Falta clonar DeSiGNAR | `git clone https://github.com/r3mmurd/DeSiGNAR.git` |
+| `lib/DeSiGNAR/include/array.hpp: No such file` | Repo clonado incompleto o `DeSiGNAR/` en la raíz | Re-clona con `git clone https://github.com/Marcano-Esteban/Night-Tales.git` (DeSiGNAR viene en `lib/`) |
 | CMake tarda 3-5 min la primera vez | FetchContent compila SFML | Normal. Las siguientes builds son rápidas. |
+| `No se especificó ningún objetivo` (make) | Estás dentro de `build/` | `cd ..` y ejecuta de nuevo |
+| `Invalid CMAKE_POLICY_VERSION_MINIMUM value "3"` (Windows PowerShell) | PowerShell parte el argumento en el punto | Poner comillas: `"-DCMAKE_POLICY_VERSION_MINIMUM=3.5"` |
 
 ### CI (GitHub Actions)
 
@@ -266,10 +313,11 @@ Night-Tales/
 ├── docs/                       # Documentación
 │   ├── LORE.md                 # Narrativa, mundo, Eco, portales
 │   └── PENDING.md              # Roadmap técnico
-├── DeSiGNAR/                   # Librería de contenedores (ULA)
+├── lib/
+│   └── DeSiGNAR/               # Librería de contenedores (ULA, incluida en el repo)
+├── .github/workflows/ci.yml    # CI (Linux + macOS + Windows)
 ├── CMakeLists.txt              # Build CMake (cross-platform)
 ├── Makefile                    # Build Make (Linux/macOS/MinGW)
-├── .github/workflows/ci.yml    # CI (Linux + macOS + Windows)
 └── README.md
 ```
 
@@ -342,7 +390,7 @@ Las contribuciones son bienvenidas. Si quieres ayudar:
 1. Haz un **fork** del repositorio.
 2. Crea una rama desde `develop`: `git checkout -b feat/tu-feature develop`.
 3. Sigue las convenciones del proyecto (constantes en `config.hpp`, contenedores DeSiGNAR, semver).
-4. Corre los tests antes de commitear: `make test`.
+4. Corre los tests antes de commitear: `make test` o `./tests_runner`.
 5. Abre un **Pull Request** describiendo qué añade y por qué.
 
 Para cambios grandes, abre primero un **issue** para discutir el enfoque.

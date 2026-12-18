@@ -5,6 +5,7 @@
 #include <functional>
 #include <cmath>
 #include <exception>
+#include <type_traits>
 
 namespace test {
 
@@ -82,7 +83,8 @@ inline int run_all() {
 #define CHECK_EQ(a, b) do { \
     test::checks_counter()++; \
     auto _va = (a); auto _vb = (b); \
-    if (!(_va == _vb)) { \
+    using _C = std::common_type_t<decltype(_va), decltype(_vb)>; \
+    if (_C(_va) != _C(_vb)) { \
         std::cerr << "  [FAIL] " << __FILE__ << ":" << __LINE__ \
                   << "  CHECK_EQ(" << #a << "=" << _va \
                   << ", " << #b << "=" << _vb << ")\n"; \

@@ -1,7 +1,9 @@
 #include "../include/inventory.hpp"
 
-Inventory::Inventory(int size) : max_slots(size) 
+Inventory::Inventory(int size) : max_slots(0) 
 {
+    if (size < 0) size = 0;
+    max_slots = size;
     slots = Designar::DynArray<InventorySlot>(size, InventorySlot{});
 }
 

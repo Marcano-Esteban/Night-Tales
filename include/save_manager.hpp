@@ -57,6 +57,15 @@ struct GameSaveData
     bool eco_introduced = false; 
     bool temples_unlocked = false;
     bool portal_dialogue_seen = false; 
+
+    bool backpack_has_pickaxe = false;
+    bool backpack_has_knife = false;
+    bool backpack_has_spear = false;
+    
+    int backpack_gems_red = 0;
+    int backpack_gems_green = 0;
+    int backpack_gems_blue = 0;
+    Designar::DynArray<InventorySlot> backpack_free_slots;
     
     Designar::DynArray<DreamFlowerSave> dream_flowers;
 };

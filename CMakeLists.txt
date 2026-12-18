@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(night_tales VERSION 1.3.1 LANGUAGES CXX)
+project(night_tales VERSION 1.4.0 LANGUAGES CXX)
 
 # Opción desactivada por defecto para usuarios finales
 option(BUILD_TESTS "Compilar pruebas internas de desarrollo" OFF)

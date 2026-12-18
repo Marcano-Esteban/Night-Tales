@@ -122,17 +122,16 @@ bool player::is_valid_position(float x, float y, const height_map& map, float ti
         }
     }
     
-    // Colisión con criaturas: solo sombras y bosses vivos
+    // Colisión con criaturas: sombras, iguanas y bosses vivos
     for (const auto& c : creatures) 
     {
         if (c.dead) continue;
-        if (c.type != CreatureType::SHADOW && !c.is_boss()) continue;
+        if (c.type != CreatureType::SHADOW && c.type != CreatureType::IGUANA && !c.is_boss()) continue;
         
         float dx = x - c.position.x;
         float dy = y - c.position.y;
         if (std::sqrt(dx*dx + dy*dy) < radius + c.get_radius()) return false;
     }
-    
     return true;
 }
 
@@ -261,10 +260,11 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
 
     // Input primero (para saber si corre antes de calcular hambre)
     sf::Vector2f direction(0.0f, 0.0f);
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) direction.y -= 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) direction.y += 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) direction.x -= 1.0f;
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) direction.x += 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up))    direction.y -= 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down))  direction.y += 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left))  direction.x -= 1.0f;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right)) direction.x += 1.0f;
+
 
     bool is_running = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift);
     // No puedes correr con hambre baja
@@ -283,10 +283,10 @@ void player::update(float dt, float playtime, const height_map& map, float tile_
         stats.health = std::max(0.0f, stats.health - 1.0f * dt);
     }
 
-    // Hambre baja → cordura baja gradualmente
+    // Hambre baja → cordura baja gradualmente (escala con dificultad)
     if (stats.hunger < config::LOW_HUNGER_THRESHOLD) 
     {
-        stats.sanity = std::max(0.0f, stats.sanity - config::LOW_HUNGER_SANITY_DECAY * dt);
+        stats.sanity = std::max(0.0f, stats.sanity - config::LOW_HUNGER_SANITY_DECAY * sanity_mult * dt);
     }
 
     // Regeneración de vida si hambre >= 90%
@@ -411,6 +411,11 @@ void player::respawn(sf::Vector2f pos, float stat_pct)
     inventory.clear();
     state = PlayerState::NORMAL;
     climbing_target = nullptr;
+    harvest_target = nullptr;
+    harvest_timer = 0.0f;
+    harvest_duration = 0.0f;
+    attack_cooldown = 0.0f;
+    attack_anim_timer = 0.0f;
     set_animation("idle");
     if (sprite) 
     {

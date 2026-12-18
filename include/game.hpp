@@ -11,6 +11,7 @@
 #include "sprite_sheet_manager.hpp"
 #include "crafting.hpp" 
 #include "difficulty.hpp"
+#include "backpack.hpp"
 
 struct NewGameParams 
 {
@@ -97,12 +98,12 @@ private:
     // === Pensamientos del jugador ===
     std::string thought_text;
     float thought_timer = 0.0f;
-    Designar::DynArray<std::string> tired_messages;   // ← NUEVO
+    Designar::DynArray<std::string> tired_messages;  
     int tired_message_index = 0;    
-    std::string thought_speaker;         // ← NUEVO: vacío = jugador, "Eco" = Eco
+    std::string thought_speaker;        
     float eco_cooldown = 0.0f;     
     
-    bool eco_introduced = false;         // ← NUEVO
+    bool eco_introduced = false;      
     bool pending_eco_dialog = false; 
 
     struct DreamFlowerState {
@@ -113,6 +114,12 @@ private:
     };
     Designar::DynArray<DreamFlowerState> dream_flowers;
     std::mt19937 flower_rng;
+
+    Backpack backpack;
+    int hub_tab = 0;              // 0 = Crafteo, 1 = Inventario
+    int selected_hub_slot = 0;    // slot seleccionado en tab Inventario
+    bool show_hub = false;        // reemplaza show_crafting (o renombra)
+
 
 
     void draw_clock(sf::RenderWindow& window);
@@ -146,6 +153,9 @@ private:
     bool dialog_is_portal_explain = false;
     void start_portal_explain_dialog();
 
+    bool is_hub_open() const { return show_hub; }
+    bool is_hub_inventory_tab() const { return hub_tab == 1; }
+
 public:
     Game();
     void init(sf::Font& f);
@@ -164,6 +174,9 @@ public:
     void handle_eat();
     void handle_interact();
     void handle_attack();
+    void handle_transfer();       // T: mueve item entre inventario y mochila
+    void handle_delete();         // X: elimina item seleccionado
+    void toggle_hub_tab();        // Tab: cambia entre Crafteo e Inventario
     float get_playtime() const { return playtime; }
     
     void toggle_big_map() { show_big_map = !show_big_map; }
@@ -189,11 +202,16 @@ public:
     bool is_death_screen() const { return death_phase != DeathPhase::NONE; }
     bool is_game_over() const { return death_phase == DeathPhase::GAME_OVER; }
     void continue_after_death();
+
     bool is_victory_screen() const { return victory_phase; }
+    void skip_victory_cinematic();
+    bool is_victory_cinematic_skippable() const { return victory_phase && victory_timer >= 3.0f && victory_timer < 8.0f; }
+    bool is_victory_final_screen() const { return victory_phase && victory_timer >= 8.0f; }
+    
     bool is_dialog_open() const { return dialog_open; }   
     void dialog_advance();                               
     void push_thought(const std::string& text, const std::string& speaker = "");
     void push_tired_thought(); 
     bool is_night() const;                                      
-    void push_eco_message(const std::string& text);            
+    void push_eco_message(const std::string& text);      
 };

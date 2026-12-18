@@ -84,6 +84,10 @@ void Game::start_new_game(const NewGameParams& params)
 
     world.create_world(params.seed, params.layout, params.connection);
     
+    backpack.clear();
+    hub_tab = 0;
+    selected_hub_slot = 0;
+
     attach_sheets_to_world();
     
     current_island = world.get_current_island();
@@ -132,6 +136,10 @@ void Game::load_from_save(const GameSaveData& data)
     current_story_enabled = data.story_enabled; 
     
     world.create_world(data.seed, current_layout, current_connection);
+
+    backpack.clear();
+    hub_tab = 0;
+    selected_hub_slot = 0;
     
     // Helper: asignar sheets
     attach_sheets_to_world();
@@ -200,8 +208,47 @@ void Game::load_from_save(const GameSaveData& data)
         {
             p->set_stats(data.player_health, data.player_hunger, data.player_sanity);
         }
-    }
 
+        // ============ RESTAURAR BACKPACK DESDE SAVE (v1.4.0+) ============
+        if (data.backpack_has_pickaxe) backpack.equip_tool(ItemType::STONE_PICKAXE);
+        if (data.backpack_has_knife)   backpack.equip_tool(ItemType::STONE_KNIFE);
+        if (data.backpack_has_spear)   backpack.equip_tool(ItemType::STONE_SPEAR);
+        for (int i = 0; i < data.backpack_gems_red;   ++i) backpack.add_purified_gem(0);
+        for (int i = 0; i < data.backpack_gems_green; ++i) backpack.add_purified_gem(1);
+        for (int i = 0; i < data.backpack_gems_blue;  ++i) backpack.add_purified_gem(2);
+        for (int i = 0; i < data.backpack_free_slots.size(); ++i) 
+        {
+            const auto& s = data.backpack_free_slots[i];
+            if (!s.is_empty()) backpack.set_free_slot(i, s.type, s.quantity);
+        }
+
+        // ============ MIGRACIÓN DE SAVES v1.3.1 ============
+        // (tools y gemas estaban en el inventario principal antes)
+        if (!backpack.has_tool(ItemType::STONE_PICKAXE) && p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0) 
+        {
+            p->get_inventory().remove_item(ItemType::STONE_PICKAXE, 1);
+            backpack.equip_tool(ItemType::STONE_PICKAXE);
+        }
+        if (!backpack.has_tool(ItemType::STONE_KNIFE) && p->get_inventory().count_item(ItemType::STONE_KNIFE) > 0) 
+        {
+            p->get_inventory().remove_item(ItemType::STONE_KNIFE, 1);
+            backpack.equip_tool(ItemType::STONE_KNIFE);
+        }
+        if (!backpack.has_tool(ItemType::STONE_SPEAR) && p->get_inventory().count_item(ItemType::STONE_SPEAR) > 0) 
+        {
+            p->get_inventory().remove_item(ItemType::STONE_SPEAR, 1);
+            backpack.equip_tool(ItemType::STONE_SPEAR);
+        }
+        int gem_count = p->get_inventory().count_item(ItemType::PURIFIED_SOUL_GEM);
+        for (int i = 0; i < gem_count; ++i) 
+        {
+            int color = (i < 3) ? i : 2;   // round-robin: rojo, verde, azul, azul...
+            if (backpack.add_purified_gem(color)) 
+            {
+                p->get_inventory().remove_item(ItemType::PURIFIED_SOUL_GEM, 1);
+            }
+        }
+    }
    
     camera.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     camera.setCenter(get_player_position());
@@ -266,6 +313,17 @@ GameSaveData Game::get_save_data() const
     data.eco_introduced = eco_introduced;
     data.temples_unlocked = temples_unlocked;
     data.portal_dialogue_seen = portal_dialogue_seen;
+
+    data.backpack_has_pickaxe = backpack.has_tool(ItemType::STONE_PICKAXE);
+    data.backpack_has_knife = backpack.has_tool(ItemType::STONE_KNIFE);
+    data.backpack_has_spear = backpack.has_tool(ItemType::STONE_SPEAR);
+    data.backpack_gems_red = backpack.get_gem_count(0);
+    data.backpack_gems_green = backpack.get_gem_count(1);
+    data.backpack_gems_blue = backpack.get_gem_count(2);
+    for (const auto& s : backpack.get_free_slots()) 
+    {
+        data.backpack_free_slots.append(s);
+    }
 
     for (const auto& f : dream_flowers) 
     {
@@ -943,247 +1001,6 @@ bool Game::find_interactable_portal(Island** out_target, sf::Vector2f* out_spawn
     return false;
 }
 
-void Game::handle_interact() 
-{
-    player* p = get_primary_player();
-    if (!p || p->is_busy() || is_transitioning) return;
-
-    // 1. Prioridad: props
-    Prop* target_prop = find_interactable_prop();
-    if (target_prop) 
-    {
-        // Los 3 tipos de árbol se escalan
-        bool is_tree = (target_prop->type == PropType::TREE || target_prop->type == PropType::MANGO_TREE ||  target_prop->type == PropType::LIANA_TREE);
-       
-        if (is_tree) 
-        {
-            p->try_climb(target_prop);
-        } 
-        else if (target_prop->type == PropType::ALTAR) 
-        {
-            if (target_prop->state != PropState::AVAILABLE) 
-            {
-                push_thought("El altar ya esta activado.", "");
-                return;
-            }
-
-            if (!portal_dialogue_seen) 
-            {
-                start_portal_explain_dialog();
-                return;
-            }
-
-            if (p->get_inventory().count_item(ItemType::PURIFIED_SOUL_GEM) >= 3) 
-            {
-                p->get_inventory().remove_item(ItemType::PURIFIED_SOUL_GEM, 3);
-                target_prop->state = PropState::GONE;
-                push_thought("Has colocado las 3 gemas. El portal se ha activado.", "");
-            } 
-            else 
-            {
-                push_thought("Faltan gemas.", "");
-            }
-        }
-        else if (target_prop->type == PropType::TEMPLE_LOCK) 
-        {
-            if (target_prop->state != PropState::AVAILABLE) return;
-    
-            // Gating: sin el diálogo de Eco, el jugador no sabe cómo abrirla
-            if (!temples_unlocked) 
-            {
-                push_thought("Los muros son demasiado altos para escalarlos. Hay una muesca en la puerta, pero no se como abrirla.", "");
-                return;
-            }
-
-            if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::TEMPLE_LOCK_FRAGMENT_COST) 
-            {
-                p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::TEMPLE_LOCK_FRAGMENT_COST);
-                target_prop->state = PropState::GONE;
-                push_thought("La cerradura se ha abierto.", "");
-            } 
-            else 
-            {
-                push_thought("Necesitas un fragmento de alma.", "");
-            }
-        }
-        else if (target_prop->type == PropType::PILA) 
-        {
-            // Pila: manejar según estado
-            if (target_prop->state == PropState::DEPLETED) 
-            {
-                // Gema sin purificar: requiere flor de sueño
-                if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
-                {
-                    p->get_inventory().remove_item(ItemType::DREAM_FLOWER, 1);
-                    target_prop->state = PropState::GONE;
-                    push_thought("Has purificado la gema con la flor de sueño.", "");
-                } 
-                else 
-                {
-                    push_thought("Necesitas una flor de sueño para purificar la gema.", "");
-                }
-            }
-            else if (target_prop->state == PropState::GONE) 
-            {
-                // Gema purificada: tomar
-                int added = p->get_inventory().add_item(ItemType::PURIFIED_SOUL_GEM, 1);
-                if (added > 0) 
-                {
-                    target_prop->state = PropState::AVAILABLE;
-                    push_thought("Has tomado la gema purificada.", "");
-                } 
-                else 
-                {
-                    push_thought("No tienes espacio en el inventario.", "");
-                }
-            }
-            else 
-            {
-                // AVAILABLE: pila vacía
-                push_thought("La pila está vacía.", "");
-            }
-        }
-        else if (target_prop->type == PropType::DREAM_PORTAL)
-        {
-            if (is_altar_activated()) 
-            {
-                victory_phase = true;
-                victory_timer = 0.0f;
-            } 
-            else if (!portal_dialogue_seen) 
-            {
-                start_portal_explain_dialog();
-            } 
-            else 
-            {
-                push_thought("El portal sigue sellado.", "");
-            }
-        }
-        else if (target_prop->type == PropType::ELDER)    
-        {
-            build_elder_dialogue();
-            dialog_open = true;
-            dialog_index = 0;
-            if (player* pl = get_primary_player()) pl->set_input_blocked(true);
-        }
-        else if (target_prop->type == PropType::LARGE_ROCK)
-        {
-            bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
-            bool is_kaiser = (current_character == CharacterType::KAISER);
-
-            // Manga sin pico: no puede (no tiene fuerza bruta)
-            if (!has_pickaxe && !is_kaiser) return;
-
-            // Káiser sin pico: 2.0s (fuerza bruta, lento).
-            // Con pico (cualquiera): 0.8s (rápido).
-            float duration = has_pickaxe ? config::HARVEST_DURATION_ROCK_FAST : config::HARVEST_DURATION_ROCK_SLOW;
-                                  
-            p->try_harvest(target_prop, duration);
-        }
-        else if (target_prop->type == PropType::DREAM_FLOWER)
-        {
-            // Flor de sueño: animación corta (0.5s). Sin bonus de recolección.
-            // La actualización de dream_flowers (collected + respawn) se hace
-            // en update_dream_flowers() por polling del estado GONE.
-            p->try_harvest(target_prop, config::HARVEST_DURATION_FLOWER);
-        }
-        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH)      
-        {
-            // Todo con animación: rápido con herramienta, lento sin ella.
-            bool has_pickaxe = (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0);
-            bool has_knife   = (p->get_inventory().count_item(ItemType::STONE_KNIFE) > 0);
-    
-            float duration = 0.0f;
-            if (target_prop->type == PropType::STONE) 
-            {
-                duration = has_pickaxe ? config::HARVEST_DURATION_STONE_FAST : config::HARVEST_DURATION_STONE_SLOW;  
-            } 
-            else  // BERRY_BUSH
-            {
-                duration = has_knife ? config::HARVEST_DURATION_BUSH_FAST : config::HARVEST_DURATION_BUSH_SLOW;
-            }
-
-            p->try_harvest(target_prop, duration);
-        }
-        return;  // ← Si hubo prop, no pasa a portales
-    }
-
-    // 2. Si NO hubo prop, comprobar portales
-    Island* target = nullptr;
-    sf::Vector2f spawn;
-    Conexion* conn = nullptr;
-    if (find_interactable_portal(&target, &spawn, &conn)) 
-    {
-        // === Portal activo: viaje barato ===
-        if (conn->portal_active) 
-        {
-            const auto& stats = p->get_stats();
-            float sanity_after = stats.sanity - config::PORTAL_SANITY_COST;
-            float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
-            
-            if (sanity_after < min_sanity) 
-            {
-                push_tired_thought();
-                return;
-            }
-            
-            target_island = target;
-            target_spawn = spawn;
-            is_transitioning = true;
-            transition_timer = 0.0f;
-            p->reduce_sanity(config::PORTAL_SANITY_COST);
-            p->reduce_hunger(config::PORTAL_HUNGER_COST);
-            return;
-        }
-        
-        // === Portal inactivo + 3 fragmentos: activar ===
-        if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
-        {
-            p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::PORTAL_FRAGMENT_COST);
-            conn->portal_active = true;
-            conn->portal_expires_at = playtime + config::PORTAL_DURATION_DAYS * day_duration_seconds;
-            
-            // Activar el lado inverso (B→A)
-            for (auto& rev : conn->destino->vecinas) 
-            {
-                if (rev.destino == current_island) 
-                {
-                    rev.portal_active = true;
-                    rev.portal_expires_at = conn->portal_expires_at;
-                    break;
-                }
-            }
-            
-            push_thought("El portal se ha activado. Durara 10 dias.", config::VOICE_NAME);
-            return;
-        }
-        
-        // === Portal inactivo + <3 fragmentos: cadena (costosa) ===
-        const auto& stats = p->get_stats();
-        float sanity_after = stats.sanity - config::CHAIN_SANITY_COST;
-        float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
-        
-        if (sanity_after < min_sanity) 
-        {
-            push_tired_thought();
-            return;
-        }
-        
-        target_island = target;
-        target_spawn = spawn;
-        is_transitioning = true;
-        transition_timer = 0.0f;
-        p->reduce_sanity(config::CHAIN_SANITY_COST);
-        p->reduce_hunger(config::CHAIN_HUNGER_COST);
-        
-        if (!eco_introduced) 
-        {
-            eco_introduced = true;
-            pending_eco_dialog = true;
-        }
-    }
-}
-
 void Game::draw_clock(sf::RenderWindow& window) 
 {
     window.setView(window.getDefaultView());
@@ -1305,7 +1122,48 @@ void Game::draw_stats_hud(sf::RenderWindow& window)
     lives_label.setOutlineColor(sf::Color::Black);
     lives_label.setOutlineThickness(2.0f);
     lives_label.setPosition(sf::Vector2f(20, 110));
+
     window.draw(lives_label);
+
+    // Después de las 3 barras (vida, hambre, cordura)
+    float icon_y = 140.0f;
+    float icon_size = 20.0f;
+    float icon_spacing = 26.0f;
+    float start_x = 20.0f;
+
+    // Tools
+    ItemType tool_types[3] = {ItemType::STONE_PICKAXE, ItemType::STONE_KNIFE, ItemType::STONE_SPEAR};
+    for (int i = 0; i < 3; ++i) 
+    {
+        bool has = backpack.has_tool(tool_types[i]);
+        sf::CircleShape icon(icon_size / 2.0f);
+        icon.setOrigin(sf::Vector2f(icon_size / 2.0f, icon_size / 2.0f));
+        icon.setPosition(sf::Vector2f(start_x + i * icon_spacing + icon_size / 2.0f, icon_y + icon_size / 2.0f));
+        icon.setFillColor(has ? sf::Color(200, 200, 255) : sf::Color(60, 60, 80));
+        icon.setOutlineColor(sf::Color::White);
+        icon.setOutlineThickness(1.0f);
+        window.draw(icon);
+    }
+
+    // Gemas purificadas (color según jefe)
+    sf::Color gem_colors[3] = {
+        sf::Color(220, 60, 60),    // rojo
+        sf::Color(60, 200, 60),    // verde
+        sf::Color(60, 60, 220),    // azul
+    };
+    for (int i = 0; i < 3; ++i) 
+    {
+        bool has = (backpack.get_gem_count(i) > 0);
+        sf::CircleShape icon(icon_size / 2.0f);
+        icon.setOrigin(sf::Vector2f(icon_size / 2.0f, icon_size / 2.0f));
+        icon.setPosition(sf::Vector2f(start_x + (3 + i) * icon_spacing + icon_size / 2.0f, icon_y + icon_size / 2.0f));
+        sf::Color gc = gem_colors[i];
+        if (has) icon.setFillColor(gc);
+        else     icon.setFillColor(sf::Color(gc.r / 4, gc.g / 4, gc.b / 4));
+        icon.setOutlineColor(sf::Color::White);
+        icon.setOutlineThickness(1.0f);
+        window.draw(icon);
+    }
 }
 
 void Game::draw_inventory_hud(sf::RenderWindow& window) 
@@ -1413,7 +1271,7 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
                 break;
             case PropType::LARGE_ROCK:
                 if (current_character == CharacterType::KAISER) prompt_text += "Extraer piedras";
-                else if (p->get_inventory().count_item(ItemType::STONE_PICKAXE) > 0) prompt_text += "Extraer piedras (pico)";
+                else if (backpack.has_tool(ItemType::STONE_PICKAXE)) prompt_text += "Extraer piedras";
                 else  prompt_text += "Necesitas un pico";
                 break;
             case PropType::BERRY_BUSH:
@@ -1435,7 +1293,7 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
                 {
                     prompt_text += "Examinar altar";
                 }
-                else if (p->get_inventory().count_item(ItemType::PURIFIED_SOUL_GEM) >= 3) 
+                else if (backpack.get_purified_gems() >= 3) 
                 {
                     prompt_text += "Colocar 3 gemas";
                 } 
@@ -1534,63 +1392,254 @@ void Game::draw_interaction_prompt(sf::RenderWindow& window)
 void Game::draw_crafting(sf::RenderWindow& window) 
 {
     if (!show_crafting) return;
+    player* p = get_primary_player();
+    if (!p) return;
+    
     window.setView(window.getDefaultView());
     
-    const player* p = get_primary_player();
-    if (!p) return;
-    const auto& inv = p->get_inventory();
-    
-    // Overlay oscuro
+    // Overlay (uno solo)
     sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
     overlay.setFillColor(sf::Color(0, 0, 0, 200));
     window.draw(overlay);
     
-    // Título
-    sf::Text title(*font, "=== CRAFTEO ===", 28);
-    title.setFillColor(sf::Color::White);
-    title.setPosition(sf::Vector2f(80, 60));
-    window.draw(title);
+    // Tabs (arriba)
+    std::string tab1 = (hub_tab == 0) ? "> [Crafteo]" : "  [Crafteo]";
+    std::string tab2 = (hub_tab == 1) ? "> [Inventario]" : "  [Inventario]";
+    sf::Text tabs(*font, tab1 + "   " + tab2, 22);
+    tabs.setFillColor(sf::Color::White);
+    tabs.setPosition(sf::Vector2f(80, 50));
+    window.draw(tabs);
     
-    // Lista de recetas
-    const auto& recipes = crafting.get_recipes();
-    float y = 140.0f;
-    for (int i = 0; i < recipes.size(); ++i) 
+    if (hub_tab == 0) 
     {
-        const auto& r = recipes[i];
-        bool can = crafting.can_craft(inv, i);
-        
-        std::string marker = (i == craft_selected ? "> " : "  ");
-        sf::Text name(*font, marker + r.name, 20);
-        name.setFillColor(can ? sf::Color::White : sf::Color(150, 150, 150));
-        if (i == craft_selected) name.setFillColor(can ? sf::Color::Yellow : sf::Color(200, 100, 100));
-        name.setPosition(sf::Vector2f(80, y));
-        window.draw(name);
-        
-        // Ingredientes con tienes/necesitas
-        std::string ings;
-        for (int k = 0; k < r.ingredients.size(); ++k) 
+        // ============ TAB CRAFTEO ============
+        const auto& inv = p->get_inventory();
+        const auto& recipes = crafting.get_recipes();
+        float y = 140.0f;
+        for (int i = 0; i < recipes.size(); ++i) 
         {
-            const auto& ing = r.ingredients[k];
-            int have = inv.count_item(ing.type);
-            if (k > 0) ings += "   ";
-            ings += std::string(get_item_def(ing.type).name) + " " + std::to_string(have) + "/" + std::to_string(ing.quantity); 
+            const auto& r = recipes[i];
+            bool can = crafting.can_craft(inv, i);
+            
+            std::string marker = (i == craft_selected ? "> " : "  ");
+            sf::Text name(*font, marker + r.name, 20);
+            name.setFillColor(can ? sf::Color::White : sf::Color(150, 150, 150));
+            if (i == craft_selected) name.setFillColor(can ? sf::Color::Yellow : sf::Color(200, 100, 100));
+            name.setPosition(sf::Vector2f(80, y));
+            window.draw(name);
+            
+            std::string ings;
+            for (int k = 0; k < r.ingredients.size(); ++k) 
+            {
+                const auto& ing = r.ingredients[k];
+                int have = inv.count_item(ing.type);
+                if (k > 0) ings += "   ";
+                ings += std::string(get_item_def(ing.type).name) + " " + std::to_string(have) + "/" + std::to_string(ing.quantity);
+            }
+            sf::Text ing_text(*font, ings, 14);
+            ing_text.setFillColor(sf::Color(200, 200, 200));
+            ing_text.setPosition(sf::Vector2f(100, y + 28));
+            window.draw(ing_text);
+            
+            sf::Text desc(*font, r.description, 14);
+            desc.setFillColor(sf::Color(160, 160, 160));
+            desc.setPosition(sf::Vector2f(100, y + 48));
+            window.draw(desc);
+            
+            y += 90.0f;
         }
-        sf::Text ing_text(*font, ings, 14);
-        ing_text.setFillColor(sf::Color(200, 200, 200));
-        ing_text.setPosition(sf::Vector2f(100, y + 28));
-        window.draw(ing_text);
+    } 
+    else 
+    {
+    // ============ TAB INVENTARIO ============
+        const auto& inv_slots = p->get_inventory().get_slots();
+        float slot_size = 60.0f;
+        float spacing = 8.0f;
+        float start_x = 80.0f;
+        float label_offset = 22.0f;
         
-        // Descripción
-        sf::Text desc(*font, r.description, 14);
-        desc.setFillColor(sf::Color(160, 160, 160));
-        desc.setPosition(sf::Vector2f(100, y + 48));
-        window.draw(desc);
+        sf::Color gem_colors[3] = {
+            sf::Color(220, 60, 60),    // rojo
+            sf::Color(60, 200, 60),    // verde
+            sf::Color(60, 60, 220),    // azul
+        };
+    
+        // ---- FILA 0: INVENTARIO PRINCIPAL ----
+        float y_inv = 120.0f;
+        {
+            sf::Text lbl(*font, "Inventario:", 16);
+            lbl.setFillColor(sf::Color(200, 200, 200));
+            lbl.setPosition(sf::Vector2f(start_x, y_inv - label_offset));
+            window.draw(lbl);
+        }
+        for (int i = 0; i < inv_slots.size(); ++i) 
+        {
+            float sx = start_x + i * (slot_size + spacing);
+            sf::RectangleShape bg(sf::Vector2f(slot_size, slot_size));
+                bg.setPosition(sf::Vector2f(sx, y_inv));
+            bg.setFillColor(sf::Color(0, 0, 0, 180));
+            bg.setOutlineColor(i == selected_hub_slot ? sf::Color::Yellow : sf::Color(200, 200, 200));
+                bg.setOutlineThickness(2.0f);
+            window.draw(bg);
         
-        y += 90.0f;
+            if (!inv_slots[i].is_empty()) 
+            {
+                sf::Color item_color;
+                switch (inv_slots[i].type) 
+                {
+                    case ItemType::WOOD_BRANCH:   item_color = sf::Color(139, 90, 43); break;
+                    case ItemType::STONE:         item_color = sf::Color(150, 150, 150); break;
+                    case ItemType::BERRY:         item_color = sf::Color(200, 50, 100); break;
+                    case ItemType::MANGO:         item_color = sf::Color(255, 200, 50); break;
+                    case ItemType::LIANA:         item_color = sf::Color(120, 180, 80); break;
+                    case ItemType::DREAM_FLOWER:  item_color = sf::Color(200, 100, 255); break;
+                    case ItemType::SOUL_FRAGMENT: item_color = sf::Color(150, 200, 255); break;
+                    default:                      item_color = sf::Color::White; break;
+                }
+                sf::CircleShape icon(slot_size * 0.3f);
+                icon.setOrigin(sf::Vector2f(slot_size * 0.3f, slot_size * 0.3f));
+                icon.setPosition(sf::Vector2f(sx + slot_size * 0.5f, y_inv + slot_size * 0.4f));
+                icon.setFillColor(item_color);
+                icon.setOutlineColor(sf::Color::Black);
+                icon.setOutlineThickness(1.0f);
+                window.draw(icon);
+            
+                sf::Text qty(*font, std::to_string(inv_slots[i].quantity), 16);
+                qty.setFillColor(sf::Color::White);
+                qty.setOutlineColor(sf::Color::Black);
+                qty.setOutlineThickness(2.0f);
+                qty.setPosition(sf::Vector2f(sx + slot_size * 0.6f, y_inv + slot_size * 0.55f));
+                window.draw(qty);
+            }
+        }
+    
+        // ---- FILA 1: HERRAMIENTAS (FIJA) ----
+        float y_tools = 230.0f;
+        {
+            sf::Text lbl(*font, "Herramientas:", 16);
+            lbl.setFillColor(sf::Color(200, 200, 200));
+            lbl.setPosition(sf::Vector2f(start_x, y_tools - label_offset));
+            window.draw(lbl);
+        }
+        ItemType tool_types[3] = {ItemType::STONE_PICKAXE, ItemType::STONE_KNIFE, ItemType::STONE_SPEAR};
+        const char* tool_names[3] = {"Pico", "Cuch.", "Lanza"};
+        for (int i = 0; i < 3; ++i) 
+        {
+            float sx = start_x + i * (slot_size + spacing);
+            sf::RectangleShape bg(sf::Vector2f(slot_size, slot_size));
+            bg.setPosition(sf::Vector2f(sx, y_tools));
+            bg.setFillColor(sf::Color(20, 20, 40, 180));
+            bg.setOutlineColor(sf::Color(100, 100, 150));
+            bg.setOutlineThickness(2.0f);
+            window.draw(bg);
+        
+            if (backpack.has_tool(tool_types[i])) 
+            {
+                sf::CircleShape icon(slot_size * 0.22f);
+                icon.setOrigin(sf::Vector2f(slot_size * 0.22f, slot_size * 0.22f));
+                icon.setPosition(sf::Vector2f(sx + slot_size * 0.5f, y_tools + slot_size * 0.35f));
+                icon.setFillColor(sf::Color(200, 200, 255));
+                icon.setOutlineColor(sf::Color::Black);
+                icon.setOutlineThickness(1.0f);
+                window.draw(icon);
+            
+                sf::Text nl(*font, tool_names[i], 11);
+                nl.setFillColor(sf::Color::White);
+                nl.setOutlineColor(sf::Color::Black);
+                nl.setOutlineThickness(1.0f);
+                sf::FloatRect b = nl.getLocalBounds();
+                nl.setOrigin(sf::Vector2f(b.size.x / 2.0f, 0));
+                nl.setPosition(sf::Vector2f(sx + slot_size * 0.5f, y_tools + slot_size * 0.65f));
+                window.draw(nl);
+            }
+        }
+        
+        // ---- FILA 2: GEMAS (FIJA) ----
+        float y_gems = 330.0f;
+        {
+            sf::Text lbl(*font, "Gemas:", 16);
+            lbl.setFillColor(sf::Color(200, 200, 200));
+            lbl.setPosition(sf::Vector2f(start_x, y_gems - label_offset));
+            window.draw(lbl);
+        }
+        for (int i = 0; i < 3; ++i) 
+        {
+            float sx = start_x + i * (slot_size + spacing);
+            sf::RectangleShape bg(sf::Vector2f(slot_size, slot_size));
+            bg.setPosition(sf::Vector2f(sx, y_gems));
+            bg.setFillColor(sf::Color(20, 20, 40, 180));
+            bg.setOutlineColor(sf::Color(100, 100, 150));
+            bg.setOutlineThickness(2.0f);
+            window.draw(bg);
+        
+            if (backpack.get_gem_count(i) > 0) 
+            {
+                sf::CircleShape icon(slot_size * 0.3f);
+                icon.setOrigin(sf::Vector2f(slot_size * 0.3f, slot_size * 0.3f));
+                icon.setPosition(sf::Vector2f(sx + slot_size * 0.5f, y_gems + slot_size * 0.4f));
+                icon.setFillColor(gem_colors[i]);
+                icon.setOutlineColor(sf::Color::White);
+                icon.setOutlineThickness(2.0f);
+                window.draw(icon);
+            }
+        }
+    
+        // ---- FILA 3: MOCHILA LIBRE (SELECCIONABLE) ----
+        float y_free = 430.0f;
+        {
+            sf::Text lbl(*font, "Mochila:", 16);
+            lbl.setFillColor(sf::Color(200, 200, 200));
+            lbl.setPosition(sf::Vector2f(start_x, y_free - label_offset));
+            window.draw(lbl);
+        }
+        const auto& bp_slots = backpack.get_free_slots();
+        for (int i = 0; i < bp_slots.size(); ++i) 
+        {
+            float sx = start_x + i * (slot_size + spacing);
+            sf::RectangleShape bg(sf::Vector2f(slot_size, slot_size));
+            bg.setPosition(sf::Vector2f(sx, y_free));
+            bg.setFillColor(sf::Color(30, 30, 50, 200));
+            bg.setOutlineColor((inv_slots.size() + i) == selected_hub_slot ? sf::Color::Yellow : sf::Color(150, 150, 200));
+            bg.setOutlineThickness(2.0f);
+            window.draw(bg);
+            
+            if (!bp_slots[i].is_empty()) 
+            {
+                sf::Color item_color;
+                switch (bp_slots[i].type) 
+                {
+                    case ItemType::WOOD_BRANCH:   item_color = sf::Color(139, 90, 43); break;
+                    case ItemType::STONE:         item_color = sf::Color(150, 150, 150); break;
+                    case ItemType::BERRY:         item_color = sf::Color(200, 50, 100); break;
+                    case ItemType::MANGO:         item_color = sf::Color(255, 200, 50); break;
+                    case ItemType::LIANA:         item_color = sf::Color(120, 180, 80); break;
+                    case ItemType::DREAM_FLOWER:  item_color = sf::Color(200, 100, 255); break;
+                    case ItemType::SOUL_FRAGMENT: item_color = sf::Color(150, 200, 255); break;
+                    default:                      item_color = sf::Color::White; break;
+                }
+                sf::CircleShape icon(slot_size * 0.3f);
+                icon.setOrigin(sf::Vector2f(slot_size * 0.3f, slot_size * 0.3f));
+                icon.setPosition(sf::Vector2f(sx + slot_size * 0.5f, y_free + slot_size * 0.4f));
+                icon.setFillColor(item_color);
+                icon.setOutlineColor(sf::Color::Black);
+                icon.setOutlineThickness(1.0f);
+                window.draw(icon);
+            
+                sf::Text qty(*font, std::to_string(bp_slots[i].quantity), 16);
+                qty.setFillColor(sf::Color::White);
+                qty.setOutlineColor(sf::Color::Black);
+                qty.setOutlineThickness(2.0f);
+                qty.setPosition(sf::Vector2f(sx + slot_size * 0.6f, y_free + slot_size * 0.55f));
+                window.draw(qty);
+            }
+        }
     }
     
     // Footer
-    sf::Text footer(*font, "[C] cerrar   [ENTER] craftear", 16);
+    std::string footer_text = (hub_tab == 0)
+        ? "[Tab] cambiar   [C] cerrar   [ENTER] craftear"
+        : "[Tab] cambiar   [C] cerrar   [X] eliminar   [T] transferir";
+    sf::Text footer(*font, footer_text, 16);
     footer.setFillColor(sf::Color(180, 180, 180));
     footer.setPosition(sf::Vector2f(80, config::WINDOW_HEIGHT - 60.0f));
     window.draw(footer);
@@ -1692,45 +1741,156 @@ void Game::draw_victory_screen(sf::RenderWindow& window)
 {
     window.setView(window.getDefaultView());
     
-    // Fade in
-    float alpha = std::min(255.0f, victory_timer * 300.0f);
-    sf::RectangleShape overlay(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
-    overlay.setFillColor(sf::Color(0, 0, 0, (std::uint8_t)alpha));
-    window.draw(overlay);
+    const float W = config::WINDOW_WIDTH;
+    const float H = config::WINDOW_HEIGHT;
+    const float cx = W / 2.0f;
+    const float cy = H / 2.0f;
     
-    if (victory_timer < 1.0f) return;
+    // ============================================================
+    // FASE 0 (0.0 - 1.0s): fade a blanco
+    // ============================================================
+    if (victory_timer < 1.0f) 
+    {
+        float t = victory_timer;
+        sf::RectangleShape overlay(sf::Vector2f(W, H));
+        overlay.setFillColor(sf::Color(255, 255, 255, (std::uint8_t)(255 * t)));
+        window.draw(overlay);
+        return;
+    }
+    
+    // Fondo blanco desde 1.0s hasta 6.5s
+    if (victory_timer < 6.5f) 
+    {
+        sf::RectangleShape bg(sf::Vector2f(W, H));
+        bg.setFillColor(sf::Color(255, 255, 255));
+        window.draw(bg);
+        
+        // ============================================================
+        // FASE 1 (1.0 - 2.5s): "La luz te envuelve..."
+        // ============================================================
+        if (victory_timer < 2.5f) 
+        {
+            float local_t = victory_timer - 1.0f;
+            float alpha = std::min(1.0f, local_t / 0.3f) * std::min(1.0f, (1.5f - local_t) / 0.3f);
+            std::uint8_t a = (std::uint8_t)(255 * std::max(0.0f, std::min(1.0f, alpha)));
+            
+            sf::Text line(*font, "La luz te envuelve...", 26);
+            line.setFillColor(sf::Color(80, 80, 100, a));
+            sf::FloatRect b = line.getLocalBounds();
+            line.setOrigin(sf::Vector2f(b.size.x / 2.0f, b.size.y / 2.0f));
+            line.setPosition(sf::Vector2f(cx, cy));
+            window.draw(line);
+        }
+        // ============================================================
+        // FASE 2 (2.5 - 4.5s): "{nombre} cerró los ojos..."
+        // ============================================================
+        else if (victory_timer < 4.5f) 
+        {
+            float local_t = victory_timer - 2.5f;
+            float alpha = std::min(1.0f, local_t / 0.3f) * std::min(1.0f, (2.0f - local_t) / 0.3f);
+            std::uint8_t a = (std::uint8_t)(255 * std::max(0.0f, std::min(1.0f, alpha)));
+            
+            const auto& char_def = get_character_def(current_character);
+            std::string msg = std::string(char_def.name) + " cerro los ojos.\nEl sueno se deshacia como arena.";
+            
+            sf::Text line(*font, msg, 24);
+            line.setFillColor(sf::Color(80, 80, 100, a));
+            sf::FloatRect b = line.getLocalBounds();
+            line.setOrigin(sf::Vector2f(b.size.x / 2.0f, b.size.y / 2.0f));
+            line.setPosition(sf::Vector2f(cx, cy));
+            window.draw(line);
+        }
+        // ============================================================
+        // FASE 3 (4.5 - 6.5s): "Y entonces, abriste los ojos."
+        // ============================================================
+        else 
+        {
+            float local_t = victory_timer - 4.5f;
+            float alpha = std::min(1.0f, local_t / 0.3f) * std::min(1.0f, (2.0f - local_t) / 0.3f);
+            std::uint8_t a = (std::uint8_t)(255 * std::max(0.0f, std::min(1.0f, alpha)));
+            
+            sf::Text line(*font, "Y entonces, abriste los ojos.", 26);
+            line.setFillColor(sf::Color(80, 80, 100, a));
+            sf::FloatRect b = line.getLocalBounds();
+            line.setOrigin(sf::Vector2f(b.size.x / 2.0f, b.size.y / 2.0f));
+            line.setPosition(sf::Vector2f(cx, cy));
+            window.draw(line);
+        }
+        
+        // Hint de skip visible desde 3.0s (después de fase 1 completa)
+        if (victory_timer >= 3.0f) 
+        {
+            sf::Text hint(*font, "[E] saltar", 14);
+            hint.setFillColor(sf::Color(140, 140, 160, 180));
+            hint.setPosition(sf::Vector2f(W - 140.0f, H - 40.0f));
+            window.draw(hint);
+        }
+        
+        return;
+    }
+    
+    // ============================================================
+    // FASE 4 (6.5 - 8.0s): fade a negro
+    // ============================================================
+    if (victory_timer < 8.0f) 
+    {
+        float t = (victory_timer - 6.5f) / 1.5f;
+        sf::RectangleShape overlay(sf::Vector2f(W, H));
+        overlay.setFillColor(sf::Color(0, 0, 0, (std::uint8_t)(255 * t)));
+        window.draw(overlay);
+        return;
+    }
+    
+    // ============================================================
+    // FASE 5 (8.0s+): pantalla de créditos (versión original)
+    // ============================================================
+    sf::RectangleShape bg(sf::Vector2f(W, H));
+    bg.setFillColor(sf::Color::Black);
+    window.draw(bg);
+    
+    // Fade in de la pantalla final
+    float final_t = victory_timer - 8.0f;
+    std::uint8_t final_alpha = (std::uint8_t)(255 * std::min(1.0f, final_t / 0.5f));
     
     // Título
     sf::Text title(*font, "Has despertado", 48);
-    title.setFillColor(sf::Color(220, 220, 255));
-    title.setOutlineColor(sf::Color(80, 80, 160));
+    title.setFillColor(sf::Color(220, 220, 255, final_alpha));
+    title.setOutlineColor(sf::Color(80, 80, 160, final_alpha));
     title.setOutlineThickness(2.0f);
     sf::FloatRect tb = title.getLocalBounds();
     title.setOrigin(sf::Vector2f(tb.size.x / 2.0f, tb.size.y / 2.0f));
-    title.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f - 80.0f));
+    title.setPosition(sf::Vector2f(cx, cy - 80.0f));
     window.draw(title);
     
-    if (victory_timer < 1.5f) return;
+    if (victory_timer < 8.3f) return;
     
-    // Subtítulo con el nombre del jugador
+    // Subtítulo
     const auto& char_def = get_character_def(current_character);
     std::string subtitle_text = std::string(char_def.name) + " ha cruzado el portal onirico.";
     sf::Text subtitle(*font, subtitle_text, 22);
-    subtitle.setFillColor(sf::Color(200, 200, 220));
+    subtitle.setFillColor(sf::Color(200, 200, 220, final_alpha));
     sf::FloatRect sb = subtitle.getLocalBounds();
     subtitle.setOrigin(sf::Vector2f(sb.size.x / 2.0f, sb.size.y / 2.0f));
-    subtitle.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f));
+    subtitle.setPosition(sf::Vector2f(cx, cy));
     window.draw(subtitle);
     
-    if (victory_timer < 2.0f) return;
+    if (victory_timer < 8.6f) return;
     
-    // Instrucción
+    // Prompt
     sf::Text prompt(*font, "[E] para volver al menu", 18);
-    prompt.setFillColor(sf::Color(180, 180, 180));
+    prompt.setFillColor(sf::Color(180, 180, 180, final_alpha));
     sf::FloatRect pb = prompt.getLocalBounds();
     prompt.setOrigin(sf::Vector2f(pb.size.x / 2.0f, pb.size.y / 2.0f));
-    prompt.setPosition(sf::Vector2f(config::WINDOW_WIDTH / 2.0f, config::WINDOW_HEIGHT / 2.0f + 100.0f));
+    prompt.setPosition(sf::Vector2f(cx, cy + 100.0f));
     window.draw(prompt);
+}
+
+void Game::skip_victory_cinematic() 
+{
+    if (!victory_phase) return;
+    if (victory_timer < 3.0f) return;
+    if (victory_timer >= 8.0f) return;
+    victory_timer = 8.0f;
 }
 
 void Game::build_elder_dialogue() 
@@ -1836,10 +1996,15 @@ void Game::toggle_crafting()
 {
     if (is_transitioning) return;
     player* p = get_primary_player();
-    if (!p || p->is_busy()) return;   // no abrir si está escalando
+    if (!p || p->is_busy()) return;
     
     show_crafting = !show_crafting;
-    craft_selected = 0;
+    if (show_crafting) 
+    {
+        hub_tab = 0;
+        craft_selected = 0;
+        selected_hub_slot = 0;
+    }
     
     if (p) p->set_input_blocked(show_crafting);
 }
@@ -1847,11 +2012,25 @@ void Game::toggle_crafting()
 void Game::craft_navigate(int delta) 
 {
     if (!show_crafting) return;
-    int count = crafting.recipe_count();
-    if (count == 0) return;
-    craft_selected += delta;
-    if (craft_selected < 0) craft_selected = count - 1;
-    if (craft_selected >= count) craft_selected = 0;
+    
+    if (hub_tab == 0) 
+    {
+        int count = crafting.recipe_count();
+        if (count == 0) return;
+        craft_selected += delta;
+        if (craft_selected < 0) craft_selected = count - 1;
+        if (craft_selected >= count) craft_selected = 0;
+    } 
+    else 
+    {
+        const player* p = get_primary_player();
+        if (!p) return;
+        int total = p->get_inventory().total_slots() + backpack.get_free_slots().size();
+        if (total == 0) return;
+        selected_hub_slot += delta;
+        if (selected_hub_slot < 0) selected_hub_slot = total - 1;
+        if (selected_hub_slot >= total) selected_hub_slot = 0;
+    }
 }
 
 void Game::craft_confirm() 
@@ -1859,7 +2038,268 @@ void Game::craft_confirm()
     if (!show_crafting) return;
     player* p = get_primary_player();
     if (!p) return;
-    crafting.craft(p->get_inventory(), craft_selected);
+    
+    const Recipe* r = crafting.get_recipe(craft_selected);
+    if (!r) return;
+    
+    // Validación: ¿ya tienes esta herramienta equipada?
+    if (backpack.is_tool(r->result) && backpack.has_tool(r->result)) 
+    {
+        push_thought("Ya tienes esa herramienta equipada.", "");
+        return;
+    }
+    
+    if (crafting.craft(p->get_inventory(), craft_selected)) 
+    {
+        // Si es tool, equipar en mochila y quitarla del inventario
+        if (backpack.is_tool(r->result)) 
+        {
+            p->get_inventory().remove_item(r->result, 1);
+            backpack.equip_tool(r->result);
+        }
+    }
+}
+
+void Game::handle_interact() 
+{
+    player* p = get_primary_player();
+    if (!p || p->is_busy() || is_transitioning) return;
+
+    // 1. Prioridad: props
+    Prop* target_prop = find_interactable_prop();
+    if (target_prop) 
+    {
+        // Los 3 tipos de árbol se escalan
+        bool is_tree = (target_prop->type == PropType::TREE || target_prop->type == PropType::MANGO_TREE ||  target_prop->type == PropType::LIANA_TREE);
+       
+        if (is_tree) 
+        {
+            p->try_climb(target_prop);
+        } 
+        else if (target_prop->type == PropType::ALTAR) 
+        {
+            if (target_prop->state != PropState::AVAILABLE) 
+            {
+                push_thought("El altar ya esta activado.", "");
+                return;
+            }
+
+            if (!portal_dialogue_seen) 
+            {
+                start_portal_explain_dialog();
+                return;
+            }
+
+            if (backpack.get_purified_gems() >= 3) 
+            {
+                backpack.remove_purified_gem();
+                backpack.remove_purified_gem();
+                backpack.remove_purified_gem();
+                target_prop->state = PropState::GONE;
+                push_thought("Has colocado las 3 gemas. El portal se ha activado.", "");
+            } 
+            else 
+            {
+                push_thought("Faltan gemas purificadas.", "");
+            }
+        }
+        else if (target_prop->type == PropType::TEMPLE_LOCK) 
+        {
+            if (target_prop->state != PropState::AVAILABLE) return;
+    
+            if (!temples_unlocked) 
+            {
+                push_thought("Los muros son demasiado altos para escalarlos. Hay una muesca en la puerta, pero no se como abrirla.", "");
+                return;
+            }
+
+            if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::TEMPLE_LOCK_FRAGMENT_COST) 
+            {
+                p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::TEMPLE_LOCK_FRAGMENT_COST);
+                target_prop->state = PropState::GONE;
+                push_thought("La cerradura se ha abierto.", "");
+            } 
+            else 
+            {
+                push_thought("Necesitas un fragmento de alma.", "");
+            }
+        }
+        else if (target_prop->type == PropType::PILA) 
+        {
+            // Pila: manejar según estado
+            if (target_prop->state == PropState::DEPLETED) 
+            {
+                // Gema sin purificar: requiere flor de sueño
+                if (p->get_inventory().count_item(ItemType::DREAM_FLOWER) > 0) 
+                {
+                    p->get_inventory().remove_item(ItemType::DREAM_FLOWER, 1);
+                    target_prop->state = PropState::GONE;
+                    push_thought("Has purificado la gema con la flor de sueño.", "");
+                } 
+                else 
+                {
+                    push_thought("Necesitas una flor de sueño para purificar la gema.", "");
+                }
+            }
+            else if (target_prop->state == PropState::GONE) 
+            {
+                // Gema purificada: tomar
+                int color = target_prop->gem_color;
+                if (backpack.add_purified_gem(color)) 
+                {
+                    target_prop->state = PropState::AVAILABLE;
+                    target_prop->gem_color = 0;
+                    push_thought("Has tomado la gema.", "");
+                } 
+                else 
+                {
+                    push_thought("No tienes espacio en la mochila.", "");
+                }
+            }
+            else 
+            {
+                // AVAILABLE: pila vacía
+                push_thought("La pila está vacía.", "");
+            }
+        }
+        else if (target_prop->type == PropType::DREAM_PORTAL)
+        {
+            if (is_altar_activated()) 
+            {
+                victory_phase = true;
+                victory_timer = 0.0f;
+            } 
+            else if (!portal_dialogue_seen) 
+            {
+                start_portal_explain_dialog();
+            } 
+            else 
+            {
+                push_thought("El portal sigue sellado.", "");
+            }
+        }
+        else if (target_prop->type == PropType::ELDER)    
+        {
+            build_elder_dialogue();
+            dialog_open = true;
+            dialog_index = 0;
+            if (player* pl = get_primary_player()) pl->set_input_blocked(true);
+        }
+        else if (target_prop->type == PropType::LARGE_ROCK)
+        {
+            bool has_pickaxe = backpack.has_tool(ItemType::STONE_PICKAXE);
+            bool is_kaiser = (current_character == CharacterType::KAISER);
+            // Manga sin pico: no puede (no tiene fuerza bruta)
+            if (!has_pickaxe && !is_kaiser) return;
+
+            // Káiser sin pico: 2.0s (fuerza bruta, lento).
+            // Con pico (cualquiera): 0.8s (rápido).
+            float duration = has_pickaxe ? config::HARVEST_DURATION_ROCK_FAST : config::HARVEST_DURATION_ROCK_SLOW;
+                                  
+            p->try_harvest(target_prop, duration);
+        }
+        else if (target_prop->type == PropType::DREAM_FLOWER)
+        {
+            // Flor de sueño: animación corta (0.5s). Sin bonus de recolección.
+            // La actualización de dream_flowers (collected + respawn) se hace
+            // en update_dream_flowers() por polling del estado GONE.
+            p->try_harvest(target_prop, config::HARVEST_DURATION_FLOWER);
+        }
+        else if (target_prop->type == PropType::STONE || target_prop->type == PropType::BERRY_BUSH)      
+        {
+            // Todo con animación: rápido con herramienta, lento sin ella.
+            bool has_pickaxe = backpack.has_tool(ItemType::STONE_PICKAXE);
+            bool has_knife   = backpack.has_tool(ItemType::STONE_KNIFE);
+    
+            float duration = 0.0f;
+            if (target_prop->type == PropType::STONE) 
+            {
+                duration = has_pickaxe ? config::HARVEST_DURATION_STONE_FAST : config::HARVEST_DURATION_STONE_SLOW;  
+            } 
+            else  // BERRY_BUSH
+            {
+                duration = has_knife ? config::HARVEST_DURATION_BUSH_FAST : config::HARVEST_DURATION_BUSH_SLOW;
+            }
+
+            p->try_harvest(target_prop, duration);
+        }
+        return;  // ← Si hubo prop, no pasa a portales
+    }
+
+    // 2. Si NO hubo prop, comprobar portales
+    Island* target = nullptr;
+    sf::Vector2f spawn;
+    Conexion* conn = nullptr;
+    if (find_interactable_portal(&target, &spawn, &conn)) 
+    {
+        // === Portal activo: viaje barato ===
+        if (conn->portal_active) 
+        {
+            const auto& stats = p->get_stats();
+            float sanity_after = stats.sanity - config::PORTAL_SANITY_COST;
+            float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
+            
+            if (sanity_after < min_sanity) 
+            {
+                push_tired_thought();
+                return;
+            }
+            
+            target_island = target;
+            target_spawn = spawn;
+            is_transitioning = true;
+            transition_timer = 0.0f;
+            p->reduce_sanity(config::PORTAL_SANITY_COST);
+            p->reduce_hunger(config::PORTAL_HUNGER_COST);
+            return;
+        }
+        
+        // === Portal inactivo + 3 fragmentos: activar ===
+        if (p->get_inventory().count_item(ItemType::SOUL_FRAGMENT) >= config::PORTAL_FRAGMENT_COST) 
+        {
+            p->get_inventory().remove_item(ItemType::SOUL_FRAGMENT, config::PORTAL_FRAGMENT_COST);
+            conn->portal_active = true;
+            conn->portal_expires_at = playtime + config::PORTAL_DURATION_DAYS * day_duration_seconds;
+            
+            // Activar el lado inverso (B→A)
+            for (auto& rev : conn->destino->vecinas) 
+            {
+                if (rev.destino == current_island) 
+                {
+                    rev.portal_active = true;
+                    rev.portal_expires_at = conn->portal_expires_at;
+                    break;
+                }
+            }
+            
+            push_thought("El portal se ha activado. Durara 10 dias.", config::VOICE_NAME);
+            return;
+        }
+        
+        // === Portal inactivo + <3 fragmentos: cadena (costosa) ===
+        const auto& stats = p->get_stats();
+        float sanity_after = stats.sanity - config::CHAIN_SANITY_COST;
+        float min_sanity = stats.max_sanity * (config::MIN_SANITY_AFTER_CROSS / 100.0f);
+        
+        if (sanity_after < min_sanity) 
+        {
+            push_tired_thought();
+            return;
+        }
+        
+        target_island = target;
+        target_spawn = spawn;
+        is_transitioning = true;
+        transition_timer = 0.0f;
+        p->reduce_sanity(config::CHAIN_SANITY_COST);
+        p->reduce_hunger(config::CHAIN_HUNGER_COST);
+        
+        if (!eco_introduced) 
+        {
+            eco_introduced = true;
+            pending_eco_dialog = true;
+        }
+    }
 }
 
 void Game::handle_eat() 
@@ -1876,9 +2316,8 @@ void Game::handle_attack()
     if (!p->is_attack_ready()) return;
     
     float damage = config::PLAYER_ATTACK_DAMAGE_PUNCH;
-    const auto& inv = p->get_inventory();
-    if (inv.count_item(ItemType::STONE_SPEAR) > 0) damage = config::PLAYER_ATTACK_DAMAGE_SPEAR;
-    else if (inv.count_item(ItemType::STONE_KNIFE) > 0) damage = config::PLAYER_ATTACK_DAMAGE_KNIFE;
+    if (backpack.has_tool(ItemType::STONE_SPEAR)) damage = config::PLAYER_ATTACK_DAMAGE_SPEAR;
+    else if (backpack.has_tool(ItemType::STONE_KNIFE)) damage = config::PLAYER_ATTACK_DAMAGE_KNIFE;
     
     Creature* target = current_island->creature_manager.find_attackable(p->get_position(), p->get_radius());
     
@@ -1904,23 +2343,121 @@ void Game::handle_attack()
     {
         if (target->type == CreatureType::SHADOW) 
         {
-            // Sombra: suelta 1 fragmento de alma al inventario
             p->get_inventory().add_item(ItemType::SOUL_FRAGMENT, 1);
+        } 
+        else if (target->type == CreatureType::IGUANA) 
+        {
+            p->get_inventory().add_item(ItemType::SOUL_FRAGMENT, 2);
         } 
         else if (target->is_boss()) 
         {
-            // Boss: marca boss_defeated y activa la pila (gema aparece)
+            // Boss: marca boss_defeated, activa la pila y guarda el color de la gema
             current_island->boss_defeated = true;
+            int variant = target->get_boss_variant();   // 1=rojo, 2=verde, 3=azul
+            int gem_color = variant - 1;                // 0, 1, 2
             for (auto& prop : current_island->props) 
             {
                 if (prop.type == PropType::PILA) 
                 {
                     prop.state = PropState::DEPLETED;
+                    prop.gem_color = gem_color;
                     break;
                 }
             }
         }
     }
+}
+
+void Game::handle_transfer() 
+{
+    if (!show_crafting || hub_tab != 1) return;
+    player* p = get_primary_player();
+    if (!p) return;
+    
+    // selected_hub_slot: 0..N-1 = inventario principal, N..N+2 = mochila free_slots
+    int inv_slots = p->get_inventory().total_slots();
+    
+    if (selected_hub_slot < inv_slots) 
+    {
+        // Transferir del inventario a la mochila
+        const auto& slots = p->get_inventory().get_slots();
+        const auto& s = slots[selected_hub_slot];
+        if (s.is_empty()) return;
+        
+        int moved = backpack.add_item(s.type, s.quantity);
+        if (moved > 0) 
+        {
+            p->get_inventory().remove_item(s.type, moved);
+            push_thought("Transferido a mochila.", "");
+        } 
+        else 
+        {
+            push_thought("Mochila llena.", "");
+        }
+    } 
+    else 
+    {
+        // Transferir de la mochila al inventario
+        int bp_index = selected_hub_slot - inv_slots;
+        const auto& bp_slots = backpack.get_free_slots();
+        if (bp_index < 0 || bp_index >= bp_slots.size()) return;
+        const auto& s = bp_slots[bp_index];
+        if (s.is_empty()) return;
+        
+        int moved = p->get_inventory().add_item(s.type, s.quantity);
+        if (moved > 0) 
+        {
+            backpack.remove_item(s.type, moved);
+            push_thought("Transferido a inventario.", "");
+        } 
+        else 
+        {
+            push_thought("Inventario lleno.", "");
+        }
+    }
+}
+
+void Game::handle_delete() 
+{
+    if (!show_crafting || hub_tab != 1) return;
+    player* p = get_primary_player();
+    if (!p) return;
+    
+    int inv_slots = p->get_inventory().total_slots();
+    
+    if (selected_hub_slot < inv_slots) 
+    {
+        // Inventario principal: eliminar todo el stack
+        const auto& slots = p->get_inventory().get_slots();
+        const auto& s = slots[selected_hub_slot];
+        if (s.is_empty()) return;
+        
+        ItemType t = s.type;
+        int qty = s.quantity;
+        p->get_inventory().remove_item(t, qty);
+        push_thought("Eliminado: " + std::string(get_item_def(t).name) + " x" + std::to_string(qty), "");
+    } 
+    else 
+    {
+        // Mochila free_slots: eliminar
+        int bp_index = selected_hub_slot - inv_slots;
+        const auto& bp_slots = backpack.get_free_slots();
+        if (bp_index < 0 || bp_index >= bp_slots.size()) return;
+        const auto& s = bp_slots[bp_index];
+        if (s.is_empty()) return;
+        
+        ItemType t = s.type;
+        int qty = s.quantity;
+        backpack.remove_item(t, qty);
+        push_thought("Eliminado: " + std::string(get_item_def(t).name) + " x" + std::to_string(qty), "");
+    }
+}
+
+void Game::toggle_hub_tab() 
+{
+    if (!show_crafting) return;
+    hub_tab = (hub_tab + 1) % 2;
+    selected_hub_slot = 0;
 }
 
 void Game::draw_hud(sf::RenderWindow& window) 

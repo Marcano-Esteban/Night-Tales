@@ -4,52 +4,60 @@
 
 float Creature::get_radius() const 
 {
-    switch (type) {
+    switch (type) 
+    {
         case CreatureType::SQUIRREL: return 10.0f;
         case CreatureType::BIRD:     return 8.0f;
         case CreatureType::SHADOW:   return 18.0f;
         case CreatureType::BOSS_1:   return config::BOSS_1_RADIUS;
         case CreatureType::BOSS_2:   return config::BOSS_2_RADIUS;
         case CreatureType::BOSS_3:   return config::BOSS_3_RADIUS;
+        case CreatureType::IGUANA:   return config::IGUANA_RADIUS;
     }
     return 10.0f;
 }
 
 float Creature::get_speed() const 
 {
-    switch (type) {
+    switch (type) 
+    {
         case CreatureType::SQUIRREL: return 60.0f;
         case CreatureType::BIRD:     return 100.0f;
         case CreatureType::SHADOW:   return 80.0f;
         case CreatureType::BOSS_1:   return config::BOSS_1_SPEED;
         case CreatureType::BOSS_2:   return config::BOSS_2_SPEED;
         case CreatureType::BOSS_3:   return config::BOSS_3_SPEED;
+        case CreatureType::IGUANA:   return config::IGUANA_SPEED;
     }
     return 60.0f;
 }
 
 float Creature::get_max_hp() const 
 {
-    switch (type) {
+    switch (type) 
+    {
         case CreatureType::SQUIRREL: return 10.0f;
         case CreatureType::BIRD:     return 5.0f;
         case CreatureType::SHADOW:   return 30.0f;
         case CreatureType::BOSS_1:   return config::BOSS_1_MAX_HP;
         case CreatureType::BOSS_2:   return config::BOSS_2_MAX_HP;
         case CreatureType::BOSS_3:   return config::BOSS_3_MAX_HP;
+        case CreatureType::IGUANA:   return config::IGUANA_MAX_HP;
     }
     return 10.0f;
 }
 
 const char* Creature::get_name() const 
 {
-    switch (type) {
+    switch (type) 
+    {
         case CreatureType::SQUIRREL: return "Ardilla";
         case CreatureType::BIRD:     return "Ave";
         case CreatureType::SHADOW:   return "Sombra";
         case CreatureType::BOSS_1:   return "Guardian Rojo";
         case CreatureType::BOSS_2:   return "Guardian Verde";
         case CreatureType::BOSS_3:   return "Guardian Azul";
+        case CreatureType::IGUANA:   return "Iguana";
     }
     return "Criatura";
 }
@@ -64,11 +72,14 @@ int Creature::get_boss_variant() const
 
 float Creature::get_melee_damage() const 
 {
-    switch (type) {
-        case CreatureType::BOSS_1: return config::BOSS_1_MELEE_DAMAGE;
-        case CreatureType::BOSS_2: return config::BOSS_2_MELEE_DAMAGE;
-        case CreatureType::BOSS_3: return config::BOSS_3_MELEE_DAMAGE;
-        default: return config::SHADOW_ATTACK_DAMAGE;  // sombra
+    switch (type) 
+    {
+        case CreatureType::BOSS_1:  return config::BOSS_1_MELEE_DAMAGE;
+        case CreatureType::BOSS_2:  return config::BOSS_2_MELEE_DAMAGE;
+        case CreatureType::BOSS_3:  return config::BOSS_3_MELEE_DAMAGE;
+        case CreatureType::SHADOW:  return config::SHADOW_ATTACK_DAMAGE;
+        case CreatureType::IGUANA:  return config::IGUANA_MELEE_DAMAGE;
+        default:                    return 0.0f;
     }
 }
 
@@ -82,9 +93,50 @@ float Creature::get_tackle_damage() const
     }
 }
 
+float Creature::get_chase_radius() const 
+{
+    switch (type) 
+    {
+        case CreatureType::SHADOW:  return config::SHADOW_CHASE_RADIUS;
+        case CreatureType::IGUANA:  return config::IGUANA_CHASE_RADIUS;
+        case CreatureType::BOSS_1:
+        case CreatureType::BOSS_2:
+        case CreatureType::BOSS_3:  return config::BOSS_CHASE_RADIUS;
+        default:                    return 0.0f;
+    }
+}
+
+float Creature::get_attack_radius() const 
+{
+    switch (type) 
+    {
+        case CreatureType::SHADOW:  return config::SHADOW_ATTACK_RADIUS;
+        case CreatureType::IGUANA:  return config::IGUANA_ATTACK_RADIUS;
+        case CreatureType::BOSS_1:
+        case CreatureType::BOSS_2:
+        case CreatureType::BOSS_3:  return config::BOSS_MELEE_RANGE;
+        default:                    return 0.0f;
+    }
+}
+
+float Creature::get_attack_cooldown() const 
+{
+    switch (type) 
+    {
+        case CreatureType::SHADOW:  return config::SHADOW_ATTACK_COOLDOWN;
+        case CreatureType::IGUANA:  return config::IGUANA_ATTACK_COOLDOWN;
+        case CreatureType::BOSS_1:
+        case CreatureType::BOSS_2:
+        case CreatureType::BOSS_3:  return config::BOSS_MELEE_COOLDOWN;
+        default:                    return 1.5f;
+    }
+}
+
 bool Creature::is_hostile() const 
 {
-    return type == CreatureType::SHADOW || is_boss();
+    return type == CreatureType::SHADOW 
+        || type == CreatureType::IGUANA 
+        || is_boss();
 }
 
 CreatureManager::CreatureManager() 
@@ -151,29 +203,80 @@ void CreatureManager::generate_for_island(unsigned int island_seed, const height
             creatures.append(c);
         }
     }
-    
-    // --- Sombras (3-5 por isla, no en central) ---
-    if (!is_central) 
+}
+
+void CreatureManager::respawn_for_time(bool is_night,unsigned int island_seed,const height_map& map, float tile_size, bool is_central, sf::Vector2f player_pos)
+{
+    // Drop existing SHADOW and IGUANA (keep squirrels, birds, bosses)
+    Designar::DynArray<Creature> filtered;
+    for (const auto& c : creatures) 
     {
-        std::uniform_int_distribution<int> sh_dist(config::SHADOW_COUNT_MIN, config::SHADOW_COUNT_MAX);
-        int sh_count = sh_dist(local_rng);
-        for (int i = 0; i < sh_count; ++i) 
+        if (c.type == CreatureType::SHADOW || c.type == CreatureType::IGUANA) continue;
+        filtered.append(c);
+    }
+    creatures = filtered;
+    
+    // Central island has no hostiles
+    if (is_central) return;
+    
+    std::mt19937 local_rng(island_seed + (is_night ? 55555u : 99999u));
+    
+    auto pick_pos = [&]() -> sf::Vector2f {
+        std::uniform_int_distribution<int> tx_dist(0, map.width - 1);
+        std::uniform_int_distribution<int> ty_dist(0, map.height - 1);
+        for (int attempt = 0; attempt < 100; ++attempt) 
         {
-            Creature c;
-            c.id = next_id++;
-            c.type = CreatureType::SHADOW;
-            c.max_hp = c.get_max_hp();
-            c.hp = c.max_hp;
-            c.state = CreatureState::IDLE;
-            c.state_timer = 1.0f + (local_rng() % 3);
-            c.position = pick_pos();
-            creatures.append(c);
+            int tx = tx_dist(local_rng);
+            int ty = ty_dist(local_rng);
+            float h = map.at(tx, ty);
+            if (h > 0.42f && h < 0.65f) 
+            {
+                sf::Vector2f pos(
+                    (tx - map.width / 2.0f) * tile_size,
+                    (ty - map.height / 2.0f) * tile_size
+                );
+                float dx = pos.x - player_pos.x;
+                float dy = pos.y - player_pos.y;
+                if (std::sqrt(dx*dx + dy*dy) < 100.0f) continue;   // avoid spawn on player
+                return pos;
+            }
         }
+        return sf::Vector2f(0.0f, 0.0f);
+    };
+    
+    CreatureType type;
+    int min_c, max_c;
+    if (is_night) 
+    {
+        type = CreatureType::SHADOW;
+        min_c = config::SHADOW_COUNT_MIN;
+        max_c = config::SHADOW_COUNT_MAX;
+    } 
+    else 
+    {
+        type = CreatureType::IGUANA;
+        min_c = config::IGUANA_COUNT_MIN;
+        max_c = config::IGUANA_COUNT_MAX;
+    }
+    
+    std::uniform_int_distribution<int> count_dist(min_c, max_c);
+    int count = count_dist(local_rng);
+    
+    for (int i = 0; i < count; ++i) 
+    {
+        Creature c;
+        c.id = next_id++;
+        c.type = type;
+        c.max_hp = c.get_max_hp();
+        c.hp = c.max_hp;
+        c.state = CreatureState::IDLE;
+        c.state_timer = 1.0f + (local_rng() % 3);
+        c.position = pick_pos();
+        creatures.append(c);
     }
 }
 
-
-void CreatureManager::update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night)                              
+void CreatureManager::update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night, const Designar::DynArray<Prop>& props)
 {
     (void)playtime;
     
@@ -195,11 +298,42 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
         
         int tx = (int)(nx / tile_size + map.width / 2.0f);
         int ty = (int)(ny / tile_size + map.height / 2.0f);
-        if (tx >= 0 && tx < map.width && ty >= 0 && ty < map.height && map.at(tx, ty) > 0.35f) 
+        if (tx < 0 || tx >= map.width || ty < 0 || ty >= map.height) return;
+        if (map.at(tx, ty) <= 0.35f) return;
+        
+        // colisión con props (solo no-boss; el boss sigue atravesando)
+        if (!c.is_boss()) 
         {
-            c.position.x = nx;
-            c.position.y = ny;
+            for (const auto& prop : props) 
+            {
+                if (prop.state == PropState::GONE) continue;
+                
+                bool is_tree = (prop.type == PropType::TREE || prop.type == PropType::MANGO_TREE || prop.type == PropType::LIANA_TREE);
+                if (is_tree) 
+                {
+                    float tree_center_y = prop.position.y - (tile_size * 0.35f);
+                    float pdx = nx - prop.position.x;
+                    float pdy = ny - tree_center_y;
+                    if (std::sqrt(pdx*pdx + pdy*pdy) < c.get_radius() + prop.collision_radius) return;
+                    continue;
+                }
+                
+                bool is_solid = (prop.type == PropType::LARGE_ROCK || 
+                                 prop.type == PropType::HOUSE || 
+                                 prop.type == PropType::ALTAR || 
+                                 prop.type == PropType::PILA || 
+                                 prop.type == PropType::TEMPLE_WALL ||
+                                 (prop.type == PropType::TEMPLE_LOCK && prop.state == PropState::AVAILABLE));
+                if (!is_solid) continue;
+                
+                float pdx = nx - prop.position.x;
+                float pdy = ny - prop.position.y;
+                if (std::sqrt(pdx*pdx + pdy*pdy) < c.get_radius() + prop.collision_radius) return;
+            }
         }
+        
+        c.position.x = nx;
+        c.position.y = ny;
     };
     
     auto move_creature_fast = [&](Creature& c, sf::Vector2f dir, float speed_override) 
@@ -404,7 +538,7 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                     c.state = CreatureState::WANDER;
                     c.state_timer = 3.0f;
                 }
-                if (c.is_hostile() && dist_to_player < config::SHADOW_CHASE_RADIUS) 
+                if (c.is_hostile() && dist_to_player < c.get_chase_radius()) 
                 {
                     c.state = CreatureState::CHASE;
                     c.state_timer = 5.0f;
@@ -420,7 +554,6 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
-            
             case CreatureState::WANDER:
             {
                 sf::Vector2f to_target = c.wander_target - c.position;
@@ -436,7 +569,7 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                     c.state_timer = 2.0f;
                 }
                 
-                if (c.is_hostile() && dist_to_player < config::SHADOW_CHASE_RADIUS) 
+                if (c.is_hostile() && dist_to_player < c.get_chase_radius()) 
                 {
                     c.state = CreatureState::CHASE;
                     c.state_timer = 5.0f;
@@ -452,7 +585,6 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
-            
             case CreatureState::FLEE:
             {
                 if (dist_to_player > 0.001f) 
@@ -470,10 +602,9 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
-            
             case CreatureState::CHASE:
             {
-                if (dist_to_player > config::SHADOW_ATTACK_RADIUS) 
+                if (dist_to_player > c.get_attack_radius()) 
                 {
                     move_creature(c, to_player);
                 } 
@@ -483,7 +614,7 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                     c.state_timer = 3.0f;
                 }
                 c.state_timer -= dt;
-                if (c.state_timer <= 0.0f || dist_to_player > config::SHADOW_CHASE_RADIUS * 1.5f) 
+                if (c.state_timer <= 0.0f || dist_to_player > c.get_chase_radius() * 1.5f) 
                 {
                     pick_wander_target(c);
                     c.state = CreatureState::WANDER;
@@ -491,18 +622,17 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
-            
             case CreatureState::ATTACK:
             {
-                if (dist_to_player > config::SHADOW_ATTACK_RADIUS * 1.5f) 
+                if (dist_to_player > c.get_attack_radius() * 1.5f) 
                 {
                     c.state = CreatureState::CHASE;
                     c.state_timer = 5.0f;
                 } 
                 else if (c.attack_cooldown <= 0.0f) 
                 {
-                    player_ref.damage(config::SHADOW_ATTACK_DAMAGE);
-                    c.attack_cooldown = config::SHADOW_ATTACK_COOLDOWN;
+                    player_ref.damage(c.get_melee_damage());
+                    c.attack_cooldown = c.get_attack_cooldown();
                 }
                 c.state_timer -= dt;
                 if (c.state_timer <= 0.0f) 
@@ -512,7 +642,6 @@ void CreatureManager::update(float dt, float playtime, player& player_ref, const
                 }
                 break;
             }
-            
             default:
                 break;
         }
@@ -648,6 +777,71 @@ void CreatureManager::draw(sf::RenderWindow& window, float playtime)
                     eye.setOrigin(sf::Vector2f(eye_r, eye_r));
                     eye.setPosition(sf::Vector2f(c.position.x + i * eye_offset, eye_y));
                     eye.setFillColor(eye_color);
+                    window.draw(eye);
+                }
+                break;
+            }
+            case CreatureType::IGUANA:
+            {
+                float w = 20.0f;
+                float h = 28.0f;
+                
+                // Tail (small triangle pointing down)
+                sf::ConvexShape tail;
+                tail.setPointCount(3);
+                tail.setPoint(0, sf::Vector2f(-5.0f, 0.0f));
+                tail.setPoint(1, sf::Vector2f( 5.0f, 0.0f));
+                tail.setPoint(2, sf::Vector2f( 0.0f, 12.0f));
+                tail.setPosition(sf::Vector2f(c.position.x, c.position.y));
+                tail.setFillColor(sf::Color(60, 140, 60));
+                tail.setOutlineColor(sf::Color(30, 70, 30));
+                tail.setOutlineThickness(1.5f);
+                window.draw(tail);
+                
+                // Body
+                sf::RectangleShape body(sf::Vector2f(w, h));
+                body.setOrigin(sf::Vector2f(w / 2.0f, h));
+                body.setPosition(c.position);
+                body.setFillColor(sf::Color(60, 140, 60));
+                body.setOutlineColor(sf::Color(30, 70, 30));
+                body.setOutlineThickness(1.5f);
+                window.draw(body);
+                
+                // Legs (4 small rectangles)
+                sf::RectangleShape leg(sf::Vector2f(8.0f, 4.0f));
+                leg.setFillColor(sf::Color(60, 140, 60));
+                leg.setOutlineColor(sf::Color(30, 70, 30));
+                leg.setOutlineThickness(1.0f);
+                
+                leg.setPosition(sf::Vector2f(c.position.x - w / 2.0f - 6.0f, c.position.y - h + 6.0f));
+                window.draw(leg);
+                leg.setPosition(sf::Vector2f(c.position.x + w / 2.0f - 2.0f, c.position.y - h + 6.0f));
+                window.draw(leg);
+                leg.setPosition(sf::Vector2f(c.position.x - w / 2.0f - 6.0f, c.position.y - 8.0f));
+                window.draw(leg);
+                leg.setPosition(sf::Vector2f(c.position.x + w / 2.0f - 2.0f, c.position.y - 8.0f));
+                window.draw(leg);
+                
+                // Head
+                float head_r = 8.0f;
+                sf::CircleShape head(head_r);
+                head.setOrigin(sf::Vector2f(head_r, head_r));
+                head.setPosition(sf::Vector2f(c.position.x, c.position.y - h - head_r * 0.5f));
+                head.setFillColor(sf::Color(60, 140, 60));
+                head.setOutlineColor(sf::Color(30, 70, 30));
+                head.setOutlineThickness(1.5f);
+                window.draw(head);
+                
+                // Yellow eyes
+                float eye_r = 2.5f;
+                float eye_offset = 4.0f;
+                float eye_y = c.position.y - h - head_r * 0.5f;
+                for (int i = -1; i <= 1; i += 2) 
+                {
+                    sf::CircleShape eye(eye_r);
+                    eye.setOrigin(sf::Vector2f(eye_r, eye_r));
+                    eye.setPosition(sf::Vector2f(c.position.x + i * eye_offset, eye_y));
+                    eye.setFillColor(sf::Color(240, 220, 60));
                     window.draw(eye);
                 }
                 break;

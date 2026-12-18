@@ -4,10 +4,19 @@
 #include <random>
 #include "config.hpp"
 #include "height_map.hpp"
+#include "prop.hpp"
 
 class player;
 
-enum class CreatureType { SQUIRREL = 0, BIRD = 1, SHADOW = 2, BOSS_1 = 3, BOSS_2 = 4, BOSS_3 = 5 };
+enum class CreatureType { 
+    SQUIRREL = 0, 
+    BIRD = 1, 
+    SHADOW = 2, 
+    BOSS_1 = 3, 
+    BOSS_2 = 4, 
+    BOSS_3 = 5, 
+    IGUANA = 6 
+};
 enum class CreatureState { IDLE, WANDER, FLEE, CHASE, ATTACK, TACKLE_PREP, TACKLE_JUMP, DEAD };
 
 struct Creature 
@@ -42,6 +51,10 @@ struct Creature
     float get_max_hp() const;
     const char* get_name() const;
 
+    float get_chase_radius() const;
+    float get_attack_radius() const;
+    float get_attack_cooldown() const;
+
     // Boss (v1.3.0)
     float tackle_cooldown = 0.0f;          // cooldown del tackle
     float tackle_timer = 0.0f;             // timer del estado actual (prep o jump)
@@ -62,8 +75,10 @@ public:
     
     void clear() { creatures.clear(); next_id = 0; }
     
-    void generate_for_island(unsigned int island_seed, const height_map& map, float tile_size, bool is_central, bool is_temple);              
-    void update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night);          
+    void generate_for_island(unsigned int island_seed, const height_map& map, float tile_size, bool is_central, bool is_temple);
+    void respawn_for_time(bool is_night, unsigned int island_seed, const height_map& map, float tile_size, bool is_central, sf::Vector2f player_pos);
+    void update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night, const Designar::DynArray<Prop>& props);
+       
     void draw(sf::RenderWindow& window, float playtime);
     
     Designar::DynArray<Creature>& get_all() { return creatures; }

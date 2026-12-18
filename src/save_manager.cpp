@@ -128,6 +128,22 @@ bool SaveManager::save_game(const std::string& filename, const GameSaveData& dat
     }
     file << "\n";
 
+    file << "[BACKPACK]\n";
+    file << "tools=" << (data.backpack_has_pickaxe ? "1" : "0") << ","
+         << (data.backpack_has_knife ? "1" : "0") << ","
+         << (data.backpack_has_spear ? "1" : "0") << "\n";
+    file << "gems=" << data.backpack_gems_red << "," 
+         << data.backpack_gems_green << "," 
+         << data.backpack_gems_blue << "\n";
+    file << "slots=";
+    for (int i = 0; i < data.backpack_free_slots.size(); ++i) 
+    {
+        const auto& s = data.backpack_free_slots[i];
+        if (i > 0) file << ";";
+        file << (int)s.type << ":" << s.quantity;
+    }
+    file << "\n";
+
     file << "[ISLANDS]\n";
     for (const auto& isla : data.islands) 
     {
@@ -187,7 +203,6 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
         if (line.find("difficulty=") == 0) out.difficulty = std::stoi(line.substr(11));  
         if (line.find("current_lives=") == 0) out.current_lives = std::stoi(line.substr(14));
         if (line.find("story_enabled=") == 0) out.story_enabled = (line.substr(14) == "1");
-        if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
         if (line.find("eco_introduced=") == 0) out.eco_introduced = (line.substr(15) == "1");
         if (line.find("temples_unlocked=") == 0) out.temples_unlocked = (line.substr(17) == "1");
         if (line.find("portal_dialogue_seen=") == 0) out.portal_dialogue_seen = (line.substr(21) == "1");
@@ -293,6 +308,53 @@ bool SaveManager::load_game(const std::string& filename, GameSaveData& out) cons
                     isla.boss_defeated = defeated;
                     break;
                 }
+            }
+        }
+
+        if (line.find("tools=") == 0) 
+        {
+            std::stringstream ss(line.substr(6));
+            std::string tok;
+            int i = 0;
+            while (std::getline(ss, tok, ',') && i < 3) 
+            {
+                bool v = (tok == "1");
+                if (i == 0) out.backpack_has_pickaxe = v;
+                if (i == 1) out.backpack_has_knife = v;
+                if (i == 2) out.backpack_has_spear = v;
+                i++;
+            }
+        }
+
+        if (line.find("gems=") == 0) 
+        {
+            std::stringstream ss(line.substr(5));
+            std::string tok;
+            int i = 0;
+            while (std::getline(ss, tok, ',') && i < 3) 
+            {
+                int v = 0;
+                try { v = std::stoi(tok); } catch (...) { v = 0; }
+                if (i == 0) out.backpack_gems_red = v;
+                if (i == 1) out.backpack_gems_green = v;
+                if (i == 2) out.backpack_gems_blue = v;
+                i++;
+            }
+        }
+
+        if (line.find("slots=") == 0) 
+        {
+            std::string payload = line.substr(6);
+            std::stringstream ss(payload);
+            std::string item;
+            while (std::getline(ss, item, ';')) 
+            {
+                if (item.empty()) continue;
+                auto c = item.find(':');
+                InventorySlot slot;
+                slot.type = (ItemType)std::stoi(item.substr(0, c));
+                slot.quantity = std::stoi(item.substr(c + 1));
+                out.backpack_free_slots.append(slot);
             }
         }
     }

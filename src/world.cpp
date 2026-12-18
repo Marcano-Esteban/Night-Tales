@@ -477,13 +477,6 @@ void World::create_world(unsigned int seed, LayoutStyle layout, ConnectionStyle 
     // 2. Generar estructura (islas y jerarquía)
     generate_tree_structure(central, 3);
 
-    // Asignar el templo a cualquier isla no-central (profundidad 1, 2 o 3)
-    Designar::DynArray<Island*> temple_candidates;
-    for (auto* isla : all_islands) 
-    {
-        if (isla != central) temple_candidates.append(isla);
-    }
-
     // Asignar 4 islas especiales: 1 PORTAL + 3 TEMPLE (v1.3.0)
     Designar::DynArray<Island*> candidates;
     for (auto* isla : all_islands) 

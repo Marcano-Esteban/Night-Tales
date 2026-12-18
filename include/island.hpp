@@ -55,6 +55,8 @@ public:
     Designar::DynArray<Anchor> anchors;
     int boss_variant = 0;  
     bool boss_defeated = false;
+    bool last_night_state = false;
+    bool last_night_state_initialized = false;
 
     Island(int id, IslandType tipo, int width, int height, unsigned int semilla, sf::Vector2f pos);
 

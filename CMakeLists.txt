@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(night_tales VERSION 1.3.1 LANGUAGES CXX)
+project(night_tales VERSION 1.4.1 LANGUAGES CXX)
 
 # Opción desactivada por defecto para usuarios finales
 option(BUILD_TESTS "Compilar pruebas internas de desarrollo" OFF)
@@ -15,8 +15,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # ============================================
 # MSVC: runtime estático + modo estándar estricto
 # ============================================
-# CMAKE_MSVC_RUNTIME_LIBRARY: exe autocontenido, sin vcruntime140.dll.
-# /permissive-: activa los alternative tokens (or/and/not) que DeSiGNAR usa.
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options(/permissive-)
@@ -49,6 +47,11 @@ FetchContent_MakeAvailable(SFML)
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 
 add_executable(night_tales ${GAME_SOURCES})
+
+# Binario en la raíz del proyecto (para que encuentre assets/ al ejecutarse)
+set_target_properties(night_tales PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
 
 target_include_directories(night_tales PRIVATE
     "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"
@@ -85,10 +88,20 @@ if(BUILD_TESTS)
     file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
     set(TEST_LIB_SOURCES
         "${CMAKE_SOURCE_DIR}/src/geometry.cpp"
+        "${CMAKE_SOURCE_DIR}/src/item.cpp"
+        "${CMAKE_SOURCE_DIR}/src/inventory.cpp"
+        "${CMAKE_SOURCE_DIR}/src/crafting.cpp"
+        "${CMAKE_SOURCE_DIR}/src/difficulty.cpp"
+        "${CMAKE_SOURCE_DIR}/src/creature.cpp"
+        "${CMAKE_SOURCE_DIR}/src/height_map.cpp"
     )
 
     if(TEST_SOURCES)
         add_executable(tests_runner ${TEST_SOURCES} ${TEST_LIB_SOURCES})
+
+        set_target_properties(tests_runner PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        )
 
         target_include_directories(tests_runner PRIVATE
             "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"

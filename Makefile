@@ -21,13 +21,10 @@ ARCH_FLAGS := -march=native
 
 ifeq ($(DETECTED_OS),Windows)
     TARGET_EXT := .exe
-    # -march=native puede fallar en algunos builds de MinGW/UCRT64.
-    # Si falla, sobrescribe: make ARCH_FLAGS=
     ARCH_FLAGS ?= -march=native
 endif
 
 ifeq ($(DETECTED_OS),macOS)
-    # En Apple Silicon (arm64) o Clang, -march=native a veces no es soportado
     ARCH_FLAGS :=
 endif
 
@@ -75,8 +72,6 @@ else
 
     ifeq ($(SFML_LIBS),)
         ifeq ($(DETECTED_OS),Windows)
-            # En Windows (MSYS2/MinGW), SFML suele estar en una ruta custom.
-            # Sobrescribe con: make SFML_PATH=D:/ruta/a/SFML
             SFML_PATH ?= C:/msys64/ucrt64
             SFML_CFLAGS := -I$(SFML_PATH)/include
             SFML_LIBS   := -L$(SFML_PATH)/lib -lsfml-graphics -lsfml-window -lsfml-system
@@ -115,7 +110,7 @@ TEST_DEPS = $(TEST_OBJECTS:.o=.d)
 TEST_TARGET = tests_runner$(TARGET_EXT)
 
 # Módulos del juego que los tests necesitan linkear (sin SFML/ventana)
-TEST_LIB_SOURCES = src/geometry.cpp
+TEST_LIB_SOURCES = src/geometry.cpp src/item.cpp src/inventory.cpp src/crafting.cpp src/difficulty.cpp src/creature.cpp src/height_map.cpp
 TEST_LIB_OBJECTS = $(patsubst src/%.cpp, $(BUILD_DIR)/%.o, $(TEST_LIB_SOURCES))
 
 # ============================================

@@ -807,21 +807,28 @@ void terrain_generator::draw_prop_fallback(sf::RenderWindow& window, const Prop&
             gem.setOrigin(sf::Vector2f(gem_r, gem_r));
             gem.setPosition(sf::Vector2f(prop.position.x, prop.position.y - h * 0.5f));
             
+            sf::Color gem_colors[3] = {
+                sf::Color(220, 60, 60),    // rojo
+                sf::Color(60, 200, 60),    // verde
+                sf::Color(60, 60, 220),    // azul
+            };
+            int ci = prop.gem_color;
+            if (ci < 0 || ci > 2) ci = 0;
+            sf::Color base = gem_colors[ci];
             if (prop.state == PropState::DEPLETED) 
             {
-                gem.setFillColor(sf::Color(80, 40, 120));
-                gem.setOutlineColor(sf::Color(40, 20, 60));
+                gem.setFillColor(sf::Color(base.r / 2, base.g / 2, base.b / 2));
+                gem.setOutlineColor(sf::Color(base.r / 3, base.g / 3, base.b / 3));
             } 
             else 
             {
-                gem.setFillColor(sf::Color(220, 120, 255));
-                gem.setOutlineColor(sf::Color(255, 220, 255));
+                gem.setFillColor(base);
+                gem.setOutlineColor(sf::Color::White);
             }
             gem.setOutlineThickness(2.0f);
             window.draw(gem);
         }
     }
-    // terrain_generator.cpp — en draw_prop_fallback(), añade al final del if-else chain:
     else if (prop.type == PropType::TEMPLE_WALL) 
     {
         float w = tile_size;

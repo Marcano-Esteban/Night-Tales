@@ -244,14 +244,17 @@ Estado actual: [![CI](https://github.com/Marcano-Esteban/Night-Tales/actions/wor
 
 | Tecla | Acción |
 |---|---|
-| **WASD** | Moverse |
-| **LShift** | Correr (consume ×2 hambre; requiere hambre ≥ 50%) |
-| **E** | Interactuar (escalar árbol, recoger, viajar, abrir cerradura, purificar gema) |
-| **Espacio** | Atacar (puño / cuchillo / lanza según inventario) |
-| **F** | Comer (consume el primer alimento del inventario) |
-| **C** | Abrir/cerrar panel de crafteo |
-| **M** | Abrir/cerrar mapa grande |
-| **ESC** | Pausa / cerrar diálogo / cerrar panel |
+| **Flechas** | Moverse |
+| **LShift** | Correr |
+| **E** | Interactuar |
+| **Espacio** | Atacar |
+| **F** | Comer (solo inventario principal) |
+| **C** | Abrir/cerrar hub (Crafteo / Inventario) |
+| **Tab** | Cambiar tab en el hub |
+| **T** | Transferir item entre inventario y mochila |
+| **X** | Eliminar item seleccionado |
+| **M** | Mapa grande |
+| **ESC** | Pausa / cerrar |
 
 ---
 

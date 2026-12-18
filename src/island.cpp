@@ -1,5 +1,6 @@
 #include "../include/island.hpp"
 #include "../include/config.hpp"
+#include "../include/player.hpp"
 #include <iostream>
 
 Island::Island(int id, IslandType tipo, int width, int height, unsigned int semilla, sf::Vector2f pos)
@@ -18,6 +19,9 @@ void Island::load()
         terrain.generate();
         generated = true;
     }
+
+    last_night_state_initialized = false;
+    last_night_state = false;
 
     terrain.generate_props(config::TILE_SIZE, this->props);
     generate_village_structures();
@@ -172,26 +176,23 @@ void Island::generate_village_structures()
         }
     }
 
-    // Anciano (solo si la historia está activa)
-    if (bool story_enabled = true) 
+    // Anciano
+    sf::Vector2f elder_pos = plaza + sf::Vector2f(config::VILLAGE_ELDER_OFFSET_EAST, 0.0f);
+        
+    int etx = (int)(elder_pos.x / config::TILE_SIZE + hmap.width / 2.0f);
+    int ety = (int)(elder_pos.y / config::TILE_SIZE + hmap.height / 2.0f); 
+
+    if (etx >= 0 && etx < hmap.width && ety >= 0 && ety < hmap.height &&  hmap.at(etx, ety) > 0.35f) 
     {
-        sf::Vector2f elder_pos = plaza + sf::Vector2f(config::VILLAGE_ELDER_OFFSET_EAST, 0.0f);
-        
-        int etx = (int)(elder_pos.x / config::TILE_SIZE + hmap.width / 2.0f);
-        int ety = (int)(elder_pos.y / config::TILE_SIZE + hmap.height / 2.0f);
-        
-        if (etx >= 0 && etx < hmap.width && ety >= 0 && ety < hmap.height && 
-            hmap.at(etx, ety) > 0.35f) 
-        {
-            Prop elder;
-            elder.position = elder_pos;
-            elder.type = PropType::ELDER;
-            elder.collision_radius = config::TILE_SIZE * config::PROP_ELDER_COLLISION_TILES;
-            elder.color = sf::Color(180, 160, 130);
-            elder.state = PropState::AVAILABLE;
-            props.append(elder);
-        }
+        Prop elder;
+        elder.position = elder_pos;
+        elder.type = PropType::ELDER;
+        elder.collision_radius = config::TILE_SIZE * config::PROP_ELDER_COLLISION_TILES;
+        elder.color = sf::Color(180, 160, 130);
+        elder.state = PropState::AVAILABLE;
+        props.append(elder);
     }
+    
 }
 
 void Island::generate_temple_structures() 
@@ -346,6 +347,21 @@ void Island::add_neighbor(Island* neighbor, const Conexion& conexion)
 
 void Island::update_creatures(float dt, float playtime, player& player_ref, bool is_night) 
 {
+    // v1.4.0: respawn reactivo al cambio día/noche
+    if (!last_night_state_initialized || is_night != last_night_state) 
+    {
+        bool is_central = (tipo == IslandType::CENTRAL);
+        creature_manager.respawn_for_time(
+            is_night,
+            semilla,
+            terrain.get_height_map(),
+            config::TILE_SIZE,
+            is_central,
+            player_ref.get_position());
+        last_night_state = is_night;
+        last_night_state_initialized = true;
+    }
+    
     // Boss aggro: solo si la cerradura está abierta (GONE) o no hay cerradura
     bool lock_open = true;
     for (const auto& p : props) 
@@ -362,7 +378,7 @@ void Island::update_creatures(float dt, float playtime, player& player_ref, bool
         if (c.is_boss()) c.boss_aggro_enabled = lock_open;
     }
     
-    creature_manager.update(dt, playtime, player_ref, terrain.get_height_map(), config::TILE_SIZE, is_night);
+    creature_manager.update(dt, playtime, player_ref, terrain.get_height_map(), config::TILE_SIZE, is_night, props);
 }
                              
 

@@ -1,7 +1,9 @@
 #include "../include/inventory.hpp"
 
-Inventory::Inventory(int size) : max_slots(size) 
+Inventory::Inventory(int size) : max_slots(0) 
 {
+    if (size < 0) size = 0;
+    max_slots = size;
     slots = Designar::DynArray<InventorySlot>(size, InventorySlot{});
 }
 
@@ -93,6 +95,7 @@ int Inventory::used_slots() const
 
 void Inventory::resize(int new_size) 
 {
+    if (new_size < 0) new_size = 0;
     Designar::DynArray<InventorySlot> new_slots(new_size, InventorySlot{});
     int copy_count = std::min(new_size, max_slots);
     for (int i = 0; i < copy_count; ++i) 

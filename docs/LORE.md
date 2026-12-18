@@ -116,16 +116,20 @@ Al morir un monstruo, suelta **fragmentos de alma**. Son la energía residual de
 
 **Lore:** los antiguos soñadores descubrieron que los fragmentos de alma podían alimentar portales pequeños. Es un ciclo macabro: matar a un monstruo (un soñador caído) para alimentar un portal que permite viajar.
 
-### 4.3 Tipos (propuesta)
 
-| Tipo | Comportamiento | Dificultad |
-|------|----------------|------------|
-| **Ardilla de madrigueras** | Huye, no ataca. Suelta 1 fragmento. | Fácil |
-| **Iguana carnívora** | Persigue, muerde. Suelta 2 fragmentos. | Media |
-| **Ave / insectos** | Ambiente, huye. Suelta 0-1 fragmento. | Muy fácil |
+### 4.3 Tipos
 
-**Cantidad:** 3-4 monstruos por isla no-central. Respawn cada 2 días al anochecer.
+| Tipo | Comportamiento | Cuándo aparece |
+|------|----------------|----------------|
+| **Ardilla** | Pasiva, huye. 10 HP. | Siempre (no central, no templo) |
+| **Ave** | Pasiva, huye. 5 HP. | 50% por isla |
+| **Iguana** | Hostil, persigue y ataca. 25 HP. Drop: 2 fragmentos. | Solo de día |
+| **Sombra** | Hostil, persigue y ataca. 30 HP. Drop: 1 fragmento. Buff nocturno +50% speed. | Solo de noche |
+| **Guardián** (jefe) | Hostil, tackle + melee. 80/100/120 HP. Drop: gema del alma. | Templos |
 
+**Modelo día/noche**: iguanas y sombras se reemplazan al cambiar el tiempo. Central sin hostiles.
+
+**Cantidad:** 3-4 monstruos por isla no-central.
 ---
 
 ## 5. Las Flores de Sueño
@@ -178,6 +182,18 @@ Los antiguos soñadores construyeron los templos como **cámaras de registro**. 
 
 Los jefes son **seres de pesadilla** que custodian las gemas. Fueron soñadores que murieron y se corrompieron. No pueden volver a la normalidad.
 
+### 6.5 Estructura del templo (v1.3.0)
+
+Cuadrado 6×6 tiles con paredes en el perímetro, hueco de 2 tiles en la pared sur (entrada bloqueada por `TEMPLE_LOCK`), pila al norte del interior, boss 1 tile al sur del centro. `TEMPLE_SIZE_TILES` escala todo.
+
+**Cerradura**: consume 1 fragmento de alma. Gateada hasta ver el diálogo de Eco.
+
+**Pila**: 3 estados. `AVAILABLE` (vacía) → boss muere → `DEPLETED` (gema sin purificar) → flor de sueño → `GONE` (gema purificada) → tomar → `AVAILABLE`.
+
+**Gemas**: coloreadas por jefe (rojo/verde/azul). El altar consume las 3.
+
+**Diálogo del portal**: 7 líneas de Eco al interactuar con altar o portal por primera vez. Al cerrarlo: `temples_unlocked = true`.
+
 ---
 
 ## 7. Sistemas Mecánicos (derivados del lore)
@@ -216,6 +232,8 @@ Los jefes son **seres de pesadilla** que custodian las gemas. Fueron soñadores 
 - Ej: vida 50% → cordura máxima 50%.
 - Ej: vida 100% → cordura máxima 100%.
 - Esto conecta vida y cordura: si te hieren, tu capacidad mental se reduce.
+
+**Nota**: el decaimiento de cordura por hambre baja escala con `DifficultyConfig::sanity_mult` (0.7 Fácil, 1.0 Normal, 1.4 Difícil). Los costos puntuales (golpe, viaje) NO escalan.
 
 ---
 

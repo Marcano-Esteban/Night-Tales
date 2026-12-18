@@ -199,7 +199,8 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                             selected_connection = (ConnectionStyle)c;
                         }
                     }
-                    else if (key->code == sf::Keyboard::Key::Right) {
+                    else if (key->code == sf::Keyboard::Key::Right) 
+                    {
                         // Right: ciclar valor del campo (solo en campos de selección)
                         if (focused_field == 2) 
                         {
@@ -360,8 +361,18 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                     {
                         if (key->code == sf::Keyboard::Key::E) 
                         {
-                            state = AppState::MAIN_MENU;
-                            selected_option = 0;
+                            // En cinemática (victory_timer < 8): saltar a pantalla final
+                            // En pantalla final (victory_timer >= 8): volver al menú
+                            // El método skip_victory_cinematic() ya valida los timers.
+                            if (game.is_victory_cinematic_skippable()) 
+                            {
+                                game.skip_victory_cinematic();
+                            } 
+                            else if (game.is_victory_final_screen()) 
+                            {
+                                state = AppState::MAIN_MENU;
+                                selected_option = 0;
+                            }
                         }
                         continue;
                     }
@@ -374,13 +385,19 @@ sf::RenderWindow window(sf::VideoMode(sf::Vector2u(config::WINDOW_WIDTH, config:
                         }
                         continue;
                     }
-                    if (game.is_crafting_open())
+
+                    if (game.is_crafting_open()) 
                     {
+                        if (key->code == sf::Keyboard::Key::Tab)   game.toggle_hub_tab();
                         if (key->code == sf::Keyboard::Key::Up)    game.craft_navigate(-1);
                         if (key->code == sf::Keyboard::Key::Down)  game.craft_navigate(1);
+                        if (key->code == sf::Keyboard::Key::Left)  game.craft_navigate(-1);
+                        if (key->code == sf::Keyboard::Key::Right) game.craft_navigate(1);
                         if (key->code == sf::Keyboard::Key::Enter) game.craft_confirm();
                         if (key->code == sf::Keyboard::Key::C)     game.toggle_crafting();
-                        if (key->code == sf::Keyboard::Key::Escape) game.toggle_crafting();  
+                        if (key->code == sf::Keyboard::Key::Escape) game.toggle_crafting();
+                        if (key->code == sf::Keyboard::Key::X)     game.handle_delete();
+                        if (key->code == sf::Keyboard::Key::T)     game.handle_transfer();
                         continue;
                     }
 

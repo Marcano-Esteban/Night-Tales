@@ -63,6 +63,17 @@ namespace config
     constexpr int   SHADOW_COUNT_MIN          = 3;     // sombras por isla (min)
     constexpr int   SHADOW_COUNT_MAX          = 5;     // sombras por isla (max)
 
+    // Iguanas — criatura diurna hostil
+    constexpr int   IGUANA_COUNT_MIN          = 3;
+    constexpr int   IGUANA_COUNT_MAX          = 5;
+    constexpr float IGUANA_MAX_HP             = 25.0f;
+    constexpr float IGUANA_SPEED              = 90.0f;
+    constexpr float IGUANA_RADIUS             = 15.0f;
+    constexpr float IGUANA_MELEE_DAMAGE       = 8.0f;
+    constexpr float IGUANA_ATTACK_RADIUS      = 30.0f;
+    constexpr float IGUANA_ATTACK_COOLDOWN    = 1.5f;
+    constexpr float IGUANA_CHASE_RADIUS       = 200.0f;
+
     // Combate
     constexpr float PLAYER_ATTACK_COOLDOWN    = 0.5f;
     constexpr float PLAYER_ATTACK_RANGE       = 40.0f;

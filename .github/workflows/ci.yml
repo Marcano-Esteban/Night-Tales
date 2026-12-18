@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Run tests (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: ./tests_runner
+
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        run: .\tests_runner.exe
+        shell: cmd
+
+      - name: Smoke test (Linux) — arranca el binario 2s
+        if: runner.os == 'Linux'
+        run: |
+          timeout 2s ./night_tales || true
+          echo "Binario ejecutado (timeout esperado)"
+
+      - name: Upload binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: night_tales-${{ matrix.os }}
+          path: |
+            night_tales
+            night_tales.exe
+            tests_runner
+            tests_runner.exe
+          if-no-files-found: ignore

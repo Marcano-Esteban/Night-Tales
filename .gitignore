@@ -1,25 +1,52 @@
-# Binarios
-TerrainGenerator
-tests_runner
-*.exe
-*.o
-*.out
-
-# Carpetas de compilación
+# ============================================
+# Build artifacts (Make)
+# ============================================
 build/
+*.o
+*.d
 
-# Partidas guardadas (datos locales, no se versionan)
+# ============================================
+# Build artifacts (CMake)
+# ============================================
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile.cmake
+
+# ============================================
+# Binarios
+# ============================================
+night_tales
+night_tales.exe
+tests_runner
+tests_runner.exe
+
+# ============================================
+# Librerías compiladas
+# ============================================
+*.a
+*.so
+*.dll
+*.dylib
+*.lib
+
+# ============================================
+# Save files generados en runtime
+# ============================================
 saves/
-*.save
 
-# Archivos del sistema
+# ============================================
+# IDEs y editores
+# ============================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ============================================
+# OS
+# ============================================
 .DS_Store
 Thumbs.db
-
-# VS Code
-.vscode/
-
-# Archivos temporales
-*.log
-*.tmp
-

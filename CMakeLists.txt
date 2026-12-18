@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(night_tales VERSION 0.6.1 LANGUAGES CXX)
+project(night_tales VERSION 1.3.1 LANGUAGES CXX)
 
 # Opción desactivada por defecto para usuarios finales
 option(BUILD_TESTS "Compilar pruebas internas de desarrollo" OFF)
@@ -11,6 +11,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# ============================================
+# MSVC: runtime estático + modo estándar estricto
+# ============================================
+# CMAKE_MSVC_RUNTIME_LIBRARY: exe autocontenido, sin vcruntime140.dll.
+# /permissive-: activa los alternative tokens (or/and/not) que DeSiGNAR usa.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    add_compile_options(/permissive-)
+endif()
 
 # ============================================
 # SFML 3: buscar en el sistema o descargar automáticamente
@@ -41,7 +51,7 @@ file(GLOB GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 add_executable(night_tales ${GAME_SOURCES})
 
 target_include_directories(night_tales PRIVATE
-    "${CMAKE_SOURCE_DIR}/DeSiGNAR/include"
+    "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"
     "${CMAKE_SOURCE_DIR}/include"
 )
 
@@ -81,7 +91,7 @@ if(BUILD_TESTS)
         add_executable(tests_runner ${TEST_SOURCES} ${TEST_LIB_SOURCES})
 
         target_include_directories(tests_runner PRIVATE
-            "${CMAKE_SOURCE_DIR}/DeSiGNAR/include"
+            "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"
             "${CMAKE_SOURCE_DIR}/include"
             "${CMAKE_SOURCE_DIR}/tests"
         )

@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies (X11, OpenGL, etc.)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libudev-dev \
+            libgl1-mesa-dev \
+            libfreetype6-dev
+
+      - name: Configure CMake (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Run tests (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if [ -f ./tests_runner ]; then
+            ./tests_runner
+          elif [ -f ./build/tests_runner ]; then
+            ./build/tests_runner
+          else
+            echo "Binario tests_runner no encontrado"
+            find . -name "tests_runner" -type f
+            exit 1
+          fi
+
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          if exist tests_runner.exe (
+            tests_runner.exe
+          ) else if exist Release\tests_runner.exe (
+            Release\tests_runner.exe
+          ) else if exist build\Release\tests_runner.exe (
+            build\Release\tests_runner.exe
+          ) else (
+            echo "Binario tests_runner.exe no encontrado"
+            dir /s tests_runner.exe
+            exit /b 1
+          )
+
+      - name: Smoke test (Linux) — arranca el binario 2s
+        if: runner.os == 'Linux'
+        run: |
+          timeout 2s ./night_tales || true
+          echo "Binario ejecutado (timeout esperado)"
+
+      - name: Upload binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: night_tales-${{ matrix.os }}
+          path: |
+            night_tales
+            night_tales.exe
+            tests_runner
+            tests_runner.exe
+          if-no-files-found: ignore

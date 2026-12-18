@@ -95,6 +95,7 @@ int Inventory::used_slots() const
 
 void Inventory::resize(int new_size) 
 {
+    if (new_size < 0) new_size = 0;
     Designar::DynArray<InventorySlot> new_slots(new_size, InventorySlot{});
     int copy_count = std::min(new_size, max_slots);
     for (int i = 0; i < copy_count; ++i) 

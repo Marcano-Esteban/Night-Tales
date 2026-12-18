@@ -41,7 +41,7 @@ file(GLOB GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 add_executable(night_tales ${GAME_SOURCES})
 
 target_include_directories(night_tales PRIVATE
-    "${CMAKE_SOURCE_DIR}/DeSiGNAR/include"
+    "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"
     "${CMAKE_SOURCE_DIR}/include"
 )
 
@@ -81,7 +81,7 @@ if(BUILD_TESTS)
         add_executable(tests_runner ${TEST_SOURCES} ${TEST_LIB_SOURCES})
 
         target_include_directories(tests_runner PRIVATE
-            "${CMAKE_SOURCE_DIR}/DeSiGNAR/include"
+            "${CMAKE_SOURCE_DIR}/lib/DeSiGNAR/include"
             "${CMAKE_SOURCE_DIR}/include"
             "${CMAKE_SOURCE_DIR}/tests"
         )

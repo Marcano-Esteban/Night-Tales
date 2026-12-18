@@ -19,6 +19,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install Linux dependencies (X11, OpenGL, etc.)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libudev-dev \
+            libgl1-mesa-dev \
+            libfreetype6-dev
+
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
 
@@ -31,8 +44,17 @@ jobs:
 
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
-        run: .\tests_runner.exe
         shell: cmd
+        run: |
+          if exist tests_runner.exe (
+            tests_runner.exe
+          ) else if exist Release\tests_runner.exe (
+            Release\tests_runner.exe
+          ) else (
+            echo "Binario tests_runner.exe no encontrado"
+            dir /s tests_runner.exe
+            exit /b 1
+          )
 
       - name: Smoke test (Linux) — arranca el binario 2s
         if: runner.os == 'Linux'

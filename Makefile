@@ -32,7 +32,7 @@ ifeq ($(DETECTED_OS),macOS)
 endif
 
 CXXFLAGS = -std=c++17 -O3 $(ARCH_FLAGS) -MMD -MP
-DESIGNAR_INCLUDE = -I./DeSiGNAR/include
+DESIGNAR_INCLUDE = -I./lib/DeSiGNAR/include
 
 # Flags específicos para tests: sin optimización agresiva, más warnings
 TEST_CXXFLAGS = -std=c++17 -O1 -g -Wall -Wextra -MMD -MP -I./tests -I./include

@@ -32,8 +32,13 @@ jobs:
             libgl1-mesa-dev \
             libfreetype6-dev
 
-      - name: Configure CMake
+      - name: Configure CMake (Linux/macOS)
+        if: runner.os != 'Windows'
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
       - name: Build
         run: cmake --build build --config Release
@@ -46,7 +51,7 @@ jobs:
           elif [ -f ./build/tests_runner ]; then
             ./build/tests_runner
           else
-            echo " Binario tests_runner no encontrado"
+            echo "Binario tests_runner no encontrado"
             find . -name "tests_runner" -type f
             exit 1
           fi
@@ -62,7 +67,7 @@ jobs:
           ) else if exist build\Release\tests_runner.exe (
             build\Release\tests_runner.exe
           ) else (
-            echo " Binario tests_runner.exe no encontrado"
+            echo "Binario tests_runner.exe no encontrado"
             dir /s tests_runner.exe
             exit /b 1
           )

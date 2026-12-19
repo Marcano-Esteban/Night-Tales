@@ -80,6 +80,7 @@ public:
     void update(float dt, float playtime, player& player_ref, const height_map& map, float tile_size, bool is_night, const Designar::DynArray<Prop>& props);
        
     void draw(sf::RenderWindow& window, float playtime);
+    void draw_one(sf::RenderWindow& window, const Creature& c);
     
     Designar::DynArray<Creature>& get_all() { return creatures; }
     const Designar::DynArray<Creature>& get_all() const { return creatures; }

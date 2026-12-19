@@ -110,7 +110,7 @@ TEST_DEPS = $(TEST_OBJECTS:.o=.d)
 TEST_TARGET = tests_runner$(TARGET_EXT)
 
 # Módulos del juego que los tests necesitan linkear (sin SFML/ventana)
-TEST_LIB_SOURCES = src/geometry.cpp src/item.cpp src/inventory.cpp src/crafting.cpp src/difficulty.cpp src/creature.cpp src/height_map.cpp
+TEST_LIB_SOURCES = src/geometry.cpp src/item.cpp src/inventory.cpp src/crafting.cpp src/difficulty.cpp src/creature.cpp src/creature_ai.cpp src/height_map.cpp
 TEST_LIB_OBJECTS = $(patsubst src/%.cpp, $(BUILD_DIR)/%.o, $(TEST_LIB_SOURCES))
 
 # ============================================

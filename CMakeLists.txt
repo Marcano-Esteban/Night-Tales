@@ -93,6 +93,7 @@ if(BUILD_TESTS)
         "${CMAKE_SOURCE_DIR}/src/crafting.cpp"
         "${CMAKE_SOURCE_DIR}/src/difficulty.cpp"
         "${CMAKE_SOURCE_DIR}/src/creature.cpp"
+        "${CMAKE_SOURCE_DIR}/src/creature_ai.cpp"
         "${CMAKE_SOURCE_DIR}/src/height_map.cpp"
     )
 

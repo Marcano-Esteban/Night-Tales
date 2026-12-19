@@ -331,4 +331,9 @@ namespace config
     constexpr bool DEBUG_DRAW_COLLISIONS  = false;  // borde rojo: zona de colisión
     constexpr bool DEBUG_DRAW_INTERACTION = false;  // borde azul: zona de interacción
     constexpr bool DEBUG_DRAW_PLAYER      = false;  // borde verde: radio del jugador
+
+    // ========================================================================
+    // 14. Y-sort y transparencia de props
+    // ========================================================================
+    constexpr unsigned char PROP_FADE_ALPHA = 100;  // alpha cuando el prop cubre al jugador (0-255)
 }

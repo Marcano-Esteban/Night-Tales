@@ -37,8 +37,8 @@ private:
     
     // Helpers internos (UNA sola declaración de cada uno)
     sf::Color get_random_flower_color();
-    void draw_prop_fallback(sf::RenderWindow& window, const Prop& prop, float tile_size, bool altar_active = false);
-
+    void draw_prop_fallback(sf::RenderWindow& window, const Prop& prop, float tile_size, unsigned char alpha = 255, bool altar_active = false);
+                        
 
 public:
     terrain_generator(int width, int height, unsigned int seed = 42);
@@ -50,6 +50,10 @@ public:
 
     void generate_props(float tile_size, Designar::DynArray<Prop>& out);
     void draw_props(sf::RenderWindow& window, const Designar::DynArray<Prop>& props, float tile_size, bool altar_active, bool is_night);
+    // Dibuja una sola prop (con culling y skip integrados).
+    // alpha < 255 aplica transparencia al sprite (fade del Y-sort).
+    void draw_prop(sf::RenderWindow& window, const Prop& prop, float tile_size, bool altar_active, bool is_night, unsigned char alpha = 255);
+                
 
     // Setters de sheets
     void set_grass_sheet(SpriteSheet* sheet);

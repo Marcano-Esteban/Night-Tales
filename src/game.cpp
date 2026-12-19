@@ -5,6 +5,42 @@
 #include <ctime>
 #include <iostream>
 
+// Altura visual aproximada de una prop (para detectar si cubre al jugador)
+static float prop_visual_height(PropType type, float tile_size) 
+{
+    switch (type) {
+        case PropType::TREE:
+        case PropType::MANGO_TREE:
+        case PropType::LIANA_TREE:  return tile_size * 3.5f;
+        case PropType::HOUSE:       return tile_size * 4.0f;
+        case PropType::DREAM_PORTAL:return tile_size * 3.0f;
+        case PropType::ELDER:       return tile_size * 2.5f;
+        case PropType::ALTAR:       return tile_size * 2.0f;
+        case PropType::TEMPLE_LOCK: return tile_size * 2.0f;
+        case PropType::TEMPLE_WALL: return tile_size * 1.5f;
+        case PropType::PILA:        return tile_size * 1.5f;
+        case PropType::BERRY_BUSH:  return tile_size * 1.0f;
+        case PropType::LARGE_ROCK:  return tile_size * 1.0f;
+        case PropType::STONE:       return tile_size * 0.5f;
+        case PropType::FLOWER:
+        case PropType::DREAM_FLOWER:return tile_size * 0.3f;
+        default:                    return 0.0f;
+    }
+}
+
+// ¿La prop se dibuja encima del jugador y lo cubre visualmente?
+static bool prop_covers_player(const Prop& prop, sf::Vector2f player_pos, float tile_size) 
+{
+    if (prop.position.y <= player_pos.y) return false;   // prop detrás del jugador, no cubre
+    float dy = prop.position.y - player_pos.y;
+    float dx = std::abs(prop.position.x - player_pos.x);
+    float vh = prop_visual_height(prop.type, tile_size);
+    if (vh <= 0.0f || dy > vh) return false;
+    float vw = tile_size * 1.5f;
+    if (dx > vw * 0.5f + 20.0f) return false;
+    return true;
+}
+
 Game::Game() 
 {
     fade_rect.setSize(sf::Vector2f(config::WINDOW_WIDTH, config::WINDOW_HEIGHT));
@@ -503,85 +539,152 @@ void Game::update(float dt)
 void Game::draw(sf::RenderWindow& window) 
 {
     if (!get_primary_player()) return;
-    if (death_phase != DeathPhase::NONE) 
-    {
-        draw_death_screen(window);
-        return;
-    }
-    if (victory_phase) 
-    {
-        draw_victory_screen(window);
-        return;
-    }
+    if (death_phase != DeathPhase::NONE) { draw_death_screen(window); return; }
+    if (victory_phase) { draw_victory_screen(window); return; }
 
     window.setView(camera);
     current_island->terrain.draw(window, config::TILE_SIZE);
-    current_island->draw_props(window, config::TILE_SIZE, is_night());
-    current_island->draw_creatures(window, playtime); 
-    
-    // Cadena + Tori (portal)
-    for (const auto& conexion : current_island->vecinas) 
-    {
-        // Círculo púrpura de la cadena
-        float chain_vis_r = conexion.radius * config::CHAIN_VISUAL_RADIUS_MULT;
-        sf::CircleShape portal(chain_vis_r);
-        portal.setOrigin(sf::Vector2f(chain_vis_r, chain_vis_r));
-        portal.setPosition(conexion.position);
 
-        std::uint8_t chain_alpha = conexion.portal_active ? 80 : 150;
-        portal.setFillColor(sf::Color(160, 32, 240, chain_alpha));
-        portal.setOutlineColor(sf::Color::White);
-        portal.setOutlineThickness(4.0f);
-        window.draw(portal);
-        
-        // Tori (arco japonés) encima
-        float tori_w = 100.0f;
-        float tori_h = 80.0f;
-        float pillar_w = 12.0f;
-        
-        sf::Color tori_color = conexion.portal_active 
-            ? sf::Color(220, 40, 60)           // rojo brillante (activo)
-            : sf::Color(120, 100, 100, 150);   // gris tenue (inactivo)
-        
-        // Pilar izquierdo
-        sf::RectangleShape left_pillar(sf::Vector2f(pillar_w, tori_h));
-        left_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
-        left_pillar.setPosition(sf::Vector2f(conexion.position.x - tori_w / 2.0f, conexion.position.y));
-        left_pillar.setFillColor(tori_color);
-        window.draw(left_pillar);
-        
-        // Pilar derecho
-        sf::RectangleShape right_pillar(sf::Vector2f(pillar_w, tori_h));
-        right_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
-        right_pillar.setPosition(sf::Vector2f(conexion.position.x + tori_w / 2.0f, conexion.position.y));
-        right_pillar.setFillColor(tori_color);
-        window.draw(right_pillar);
-        
-        // Dintel (barra superior, más ancha que los pilares)
-        float lintel_w = tori_w + 30.0f;
-        float lintel_h = 10.0f;
-        sf::RectangleShape lintel(sf::Vector2f(lintel_w, lintel_h));
-        lintel.setOrigin(sf::Vector2f(lintel_w / 2.0f, lintel_h / 2.0f));
-        lintel.setPosition(sf::Vector2f(conexion.position.x, conexion.position.y - tori_h + lintel_h / 2.0f));
-        lintel.setFillColor(tori_color);
-        window.draw(lintel);
+    // === Y-sort unificado: props + criaturas + Tori + jugador ===
+    struct Drawable {
+        enum class Kind { PROP, CREATURE, PLAYER, TORII } kind;
+        const Prop* prop = nullptr;
+        const Creature* creature = nullptr;
+        player* player_ptr = nullptr;
+        const Conexion* conexion = nullptr;
+        float sort_y = 0.0f;
+        unsigned char alpha = 255;
+    };
+    Designar::DynArray<Drawable> drawables;
+
+    const bool altar_active = is_altar_activated();
+    const bool night = is_night();
+    const sf::Vector2f player_pos = get_player_position();
+    const sf::Vector2f vc = camera.getCenter();
+    const sf::Vector2f vs = camera.getSize();
+    const float margin = 200.0f;
+
+    // --- Props ---
+    for (const auto& prop : current_island->props) {
+        if (prop.type == PropType::DREAM_FLOWER && !night) continue;
+        if (prop.state == PropState::GONE && prop.type != PropType::PILA && prop.type != PropType::ALTAR) continue;
+        if (prop.position.x < vc.x - vs.x / 2.0f - margin) continue;
+        if (prop.position.x > vc.x + vs.x / 2.0f + margin) continue;
+        if (prop.position.y < vc.y - vs.y / 2.0f - margin) continue;
+        if (prop.position.y > vc.y + vs.y / 2.0f + margin) continue;
+
+        Drawable d;
+        d.kind = Drawable::Kind::PROP;
+        d.prop = &prop;
+        d.sort_y = prop.position.y;
+        if (prop_covers_player(prop, player_pos, config::TILE_SIZE)) {
+            d.alpha = config::PROP_FADE_ALPHA;
+        }
+        drawables.append(d);
     }
-    
-    for (auto& p : players) p.draw(window);
 
-    // Visual del ataque (línea en dirección al objetivo)
-    if (const player* p = get_primary_player()) 
+    // --- Criaturas ---
+    for (const auto& c : current_island->creature_manager.get_all()) {
+        if (c.dead) continue;
+        Drawable d;
+        d.kind = Drawable::Kind::CREATURE;
+        d.creature = &c;
+        d.sort_y = c.position.y;
+        drawables.append(d);
+    }
+
+    // --- Tori (cadenas) ---
+    for (const auto& conexion : current_island->vecinas) {
+        Drawable d;
+        d.kind = Drawable::Kind::TORII;
+        d.conexion = &conexion;
+        d.sort_y = conexion.position.y;
+        drawables.append(d);
+    }
+
+    // --- Jugadores ---
+    for (auto& p : players) {
+        Drawable d;
+        d.kind = Drawable::Kind::PLAYER;
+        d.player_ptr = &p;
+        d.sort_y = p.get_position().y;
+        drawables.append(d);
+    }
+
+    // --- Ordenar por Y ascendente ---
+    std::sort(drawables.begin(), drawables.end(),
+              [](const Drawable& a, const Drawable& b) { return a.sort_y < b.sort_y; });
+
+    // --- Dibujar en orden ---
+    for (const auto& d : drawables) 
     {
-        if (p->get_attack_anim() > 0.0f) 
-        {
+        switch (d.kind) {
+            case Drawable::Kind::PROP:
+                current_island->terrain.draw_prop(window, *d.prop, config::TILE_SIZE, altar_active, night, d.alpha);                               
+                break;
+            case Drawable::Kind::CREATURE:
+                current_island->creature_manager.draw_one(window, *d.creature);
+                break;
+            case Drawable::Kind::TORII: 
+            {
+                const Conexion& conexion = *d.conexion;
+                // Círculo de cadena (visual plano en el suelo)
+                float chain_vis_r = conexion.radius * config::CHAIN_VISUAL_RADIUS_MULT;
+                sf::CircleShape portal(chain_vis_r);
+                portal.setOrigin(sf::Vector2f(chain_vis_r, chain_vis_r));
+                portal.setPosition(conexion.position);
+                std::uint8_t chain_alpha = conexion.portal_active ? 80 : 150;
+                portal.setFillColor(sf::Color(160, 32, 240, chain_alpha));
+                portal.setOutlineColor(sf::Color::White);
+                portal.setOutlineThickness(4.0f);
+                window.draw(portal);
+
+                // Tori (arco)
+                float tori_w = 100.0f;
+                float tori_h = 80.0f;
+                float pillar_w = 12.0f;
+                sf::Color tori_color = conexion.portal_active
+                    ? sf::Color(220, 40, 60)
+                    : sf::Color(120, 100, 100, 150);
+
+                sf::RectangleShape left_pillar(sf::Vector2f(pillar_w, tori_h));
+                left_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
+                left_pillar.setPosition(sf::Vector2f(conexion.position.x - tori_w / 2.0f, conexion.position.y));
+                left_pillar.setFillColor(tori_color);
+                window.draw(left_pillar);
+
+                sf::RectangleShape right_pillar(sf::Vector2f(pillar_w, tori_h));
+                right_pillar.setOrigin(sf::Vector2f(pillar_w / 2.0f, tori_h));
+                right_pillar.setPosition(sf::Vector2f(conexion.position.x + tori_w / 2.0f, conexion.position.y));
+                right_pillar.setFillColor(tori_color);
+                window.draw(right_pillar);
+
+                float lintel_w = tori_w + 30.0f;
+                float lintel_h = 10.0f;
+                sf::RectangleShape lintel(sf::Vector2f(lintel_w, lintel_h));
+                lintel.setOrigin(sf::Vector2f(lintel_w / 2.0f, lintel_h / 2.0f));
+                lintel.setPosition(sf::Vector2f(conexion.position.x, conexion.position.y - tori_h + lintel_h / 2.0f));
+                lintel.setFillColor(tori_color);
+                window.draw(lintel);
+                break;
+            }
+            case Drawable::Kind::PLAYER:
+                d.player_ptr->draw(window);
+                break;
+        }
+    }
+
+    // === Efectos del jugador (encima del mundo) ===
+    if (const player* p = get_primary_player()) {
+        if (p->get_attack_anim() > 0.0f) {
             float length = config::PLAYER_ATTACK_RANGE + p->get_radius();
             float thickness = 6.0f;
             float ratio = p->get_attack_anim() / config::ATTACK_ANIM_DURATION;
             std::uint8_t alpha = static_cast<std::uint8_t>(200.0f * ratio);
-            
+
             sf::Vector2f dir = p->get_attack_direction();
             float angle_rad = std::atan2(dir.y, dir.x);
-            
+
             sf::RectangleShape line(sf::Vector2f(length, thickness));
             line.setOrigin(sf::Vector2f(0.0f, thickness / 2.0f));
             line.setPosition(p->get_position());
@@ -593,25 +696,21 @@ void Game::draw(sf::RenderWindow& window)
         }
     }
 
-    // Barra de progreso de recolección
-    if (const player* p = get_primary_player()) 
-    {
-        if (p->is_harvesting()) 
-        {
+    // Barra de recolección
+    if (const player* p = get_primary_player()) {
+        if (p->is_harvesting()) {
             float progress = p->get_harvest_progress();
             float bar_w = 50.0f;
             float bar_h = 6.0f;
             sf::Vector2f pos = p->get_position();
-            
-            // Fondo
+
             sf::RectangleShape bg(sf::Vector2f(bar_w, bar_h));
             bg.setPosition(sf::Vector2f(pos.x - bar_w / 2.0f, pos.y - 45.0f));
             bg.setFillColor(sf::Color(0, 0, 0, 200));
             bg.setOutlineColor(sf::Color::White);
             bg.setOutlineThickness(1.0f);
             window.draw(bg);
-            
-            // Relleno
+
             sf::RectangleShape fill(sf::Vector2f(bar_w * progress, bar_h));
             fill.setPosition(sf::Vector2f(pos.x - bar_w / 2.0f, pos.y - 45.0f));
             fill.setFillColor(sf::Color(100, 220, 100));
@@ -620,13 +719,11 @@ void Game::draw(sf::RenderWindow& window)
     }
 
     draw_day_night_overlay(window);
-    draw_debug_overlays(window); 
-    
+    draw_debug_overlays(window);
+
     window.setView(window.getDefaultView());
-    
     if (show_big_map) draw_map(window, true);
-    else  draw_map(window, false);     
-    
+    else              draw_map(window, false);
     if (is_transitioning) window.draw(fade_rect);
 }
 
